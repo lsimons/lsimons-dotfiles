@@ -4,7 +4,7 @@
     "pr": ""
   },
   "env": {
-    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    "DISABLE_AUTOUPDATER": "1",
     "DISABLE_BUG_COMMAND": "1",
     "DISABLE_ERROR_REPORTING": "1",
     "DISABLE_TELEMETRY": "1"
@@ -176,7 +176,7 @@
   "cleanupPeriodDays": 3650000,
   "disableClaudeAiConnectors": true,
   "enableWorkflows": false,
-  "enableArtifact": false,
+  "enableArtifact": true,
   "skillOverrides": {
     "dataviz": "off",
     "claude-api": "off",
