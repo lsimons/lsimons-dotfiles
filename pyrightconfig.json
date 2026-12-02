@@ -14,6 +14,7 @@
     { "root": "azure/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "bash-it/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "bash/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
+    { "root": "cairo/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "claude-docker/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "claude/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "codex/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
