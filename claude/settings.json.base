@@ -137,6 +137,7 @@
       "RemoteTrigger",
       "EnterPlanMode",
       "ExitPlanMode",
+      "AskUserQuestion",
       "EndConversation",
       "ShareOnboardingGuide",
       "SendFeedback",
