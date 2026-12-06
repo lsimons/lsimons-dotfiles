@@ -134,6 +134,7 @@
       "CronCreate",
       "CronDelete",
       "CronList",
+      "ScheduleWakeup",
       "RemoteTrigger",
       "EnterPlanMode",
       "ExitPlanMode",
@@ -181,7 +182,8 @@
   "skillOverrides": {
     "dataviz": "off",
     "claude-api": "off",
-    "update-config": "off"
+    "update-config": "off",
+    "loop": "off"
   },
   "autoCompactEnabled": false,
   "spinnerTipsEnabled": false,
