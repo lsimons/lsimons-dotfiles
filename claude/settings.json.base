@@ -176,7 +176,7 @@
   "cleanupPeriodDays": 3650000,
   "disableClaudeAiConnectors": true,
   "enableWorkflows": false,
-  "enableArtifact": true,
+  "enableArtifact": false,
   "skillOverrides": {
     "dataviz": "off",
     "claude-api": "off",
