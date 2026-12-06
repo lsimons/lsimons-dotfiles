@@ -185,7 +185,22 @@
     "update-config": "off",
     "loop": "off"
   },
-  "autoCompactEnabled": false,
+  "autoCompactEnabled": true,
+  "autoCompactWindow": 400000,
+  "modelSettings": {
+    "claude-haiku-5-5": {
+      "autoCompactWindow": 200000
+    },
+    "claude-sonnet-5-5": {
+      "autoCompactWindow": 200000
+    },
+    "claude-opus-5-5": {
+      "autoCompactWindow": 300000
+    },
+    "claude-fable-5-2": {
+      "autoCompactWindow": 400000
+    }
+  },
   "spinnerTipsEnabled": false,
   "model": "opus",
   "effortLevel": "medium",
