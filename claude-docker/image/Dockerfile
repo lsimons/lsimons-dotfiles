@@ -46,7 +46,7 @@ RUN apt-get update \
 # dockerfile manager bumps tag and digest together (Docker Hub has release
 # timestamps, so the 7-day minimumReleaseAge applies). To check a digest by
 # hand: docker buildx imagetools inspect jdxcode/mise:<version>
-COPY --from=jdxcode/mise:2026.11.14@sha256:7178a0bc7eb30d5090f81237fc0a7830f57e52126b9d8df656e24547437a1e53 \
+COPY --from=jdxcode/mise:2026.11.15@sha256:ef583bc6f3a78e5b07902ffcd3920592163fd2e93a704b4e3ed6bc8753bc8948 \
      /usr/local/bin/mise /usr/local/bin/mise
 RUN mise --version
 
