@@ -9,6 +9,7 @@
     { "Name": "7zip",            "Source": "main" },
     { "Name": "aria2",           "Source": "main" },
     { "Name": "bat",             "Source": "main" },
+    { "Name": "btop",            "Source": "main" },
     { "Name": "delta",           "Source": "main" },
     { "Name": "eza",             "Source": "main" },
     { "Name": "fd",              "Source": "main" },

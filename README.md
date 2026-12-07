@@ -161,6 +161,7 @@ The installation script (`./script/install.py`) will:
 | `azure/` | Azure CLI (`az`) |
 | `bash/` | Bash configuration and directories |
 | `bash-it/` | Bash-it framework (prompt, plugins) |
+| `btop/` | [btop](https://github.com/aristocratos/btop) resource monitor. Also installed on Windows via Scoop (btop4win) + `windows/bootstrap-phase1.ps1` |
 | `cairo/` | cairo graphics library + pycairo build deps (`pkg-config`, Python headers). Pycairo itself is used per run via `uv run --with pycairo`, not installed globally |
 | `claude/` | Claude Code CLI and configuration |
 | `claude-docker/` | [claude-docker](https://github.com/schubergphilis/claude-docker): checkout in `~/git/sbp/claude-docker`, a `claude-docker` wrapper on PATH, `~/.claude/settings.docker.json`, the `claude-code:local` image, and a personal `claude-code-lsimons:local` image on top of it with mise. **Opt-in per machine** via `claude.docker` |
