@@ -68,6 +68,10 @@ class DeterministicAgentIntegrationTests(unittest.TestCase):
             settings = json.loads((claude_dir / "settings.json").read_text())
             self.assertEqual(settings["attribution"], {"commit": "", "pr": ""})
 
+    def test_claude_settings_switch_ccusage_telemetry_off(self):
+        env = json.loads((REPO_ROOT / "claude/settings.json.base").read_text())["env"]
+        self.assertEqual(env["CCUSAGE_TELEMETRY_DISABLED"], "1")
+
     def test_rendered_instructions_carry_the_attribution_for_this_machine(self):
         module = load_module("agents_shared_test", REPO_ROOT / "agents/shared.py")
 

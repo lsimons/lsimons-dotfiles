@@ -252,6 +252,17 @@ def main():
     else:
         warn("Failed to install ccusage; status line cost segment will be hidden")
 
+    # ccusage pings home once a day unless told not to. The env var in
+    # settings.json covers Claude Code; this covers running ccusage by hand.
+    if is_dry_run():
+        dry("would run: ccusage telemetry disable")
+    elif command_exists("ccusage"):
+        try:
+            run_cmd(["ccusage", "telemetry", "disable"], check=True)
+            success("ccusage telemetry disabled")
+        except subprocess.CalledProcessError:
+            warn("Failed to disable ccusage telemetry")
+
     install_claude_history()
     install_mcp_servers(topic_dir)
 

@@ -99,6 +99,31 @@ Invoke-Step "Install statusline-command.ps1" {
     -Dest   (Join-Path $claudeDir 'statusline-command.ps1')
 }
 
+Invoke-Step "Install ccusage (monthly spend in the status line)" {
+  # Mirrors claude/install.py. Non-fatal: without ccusage the status line
+  # just hides the monthly segment.
+  if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
+    Write-WarnMsg "npm not found; skipping ccusage (install the node tool via mise first)"
+    return
+  }
+  npm ls --global --depth=0 ccusage *> $null
+  if ($LASTEXITCODE -eq 0) {
+    Write-Ok "ccusage already installed"
+  } else {
+    npm install --global ccusage
+    if ($LASTEXITCODE -ne 0) {
+      Write-WarnMsg "Failed to install ccusage; status line cost segment will be hidden"
+      return
+    }
+    Write-Ok "ccusage installed"
+  }
+  # ccusage pings home once a day unless told not to. The env var in
+  # settings.json covers Claude Code; this covers running ccusage by hand.
+  ccusage telemetry disable
+  if ($LASTEXITCODE -eq 0) { Write-Ok "ccusage telemetry disabled" }
+  else { Write-WarnMsg "Failed to disable ccusage telemetry" }
+}
+
 Invoke-Step "Install skills/" {
   $src  = $skillsDir
   $dest = Join-Path $claudeDir 'skills'

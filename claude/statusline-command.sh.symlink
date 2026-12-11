@@ -53,7 +53,9 @@ if [ -n "$session_cost" ]; then
   [ -n "$session_cost_fmt" ] && session_cost_str="${DIM}\$${session_cost_fmt}${RESET}"
 fi
 
-# Monthly $ spend via ccusage (cached; refreshed in background every 5 min)
+# Monthly $ spend via ccusage (cached; refreshed in background every 5 min).
+# ccusage sends usage pings unless told not to; keep it quiet.
+export CCUSAGE_TELEMETRY_DISABLED=1
 cost_str=""
 if command -v ccusage >/dev/null 2>&1; then
   cache_file="${TMPDIR:-/tmp}/claude-ccusage-monthly.json"
