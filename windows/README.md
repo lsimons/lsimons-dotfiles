@@ -213,10 +213,21 @@ docs: [installation](https://www.superlogical.com/rex/docs/windows/installation.
    ```
 
    The key is only used to register the node; its identity is then kept in
-   `%LocalAppData%\rex\tsnet`. Delete the key file afterwards. The auth key
-   expiring later doesn't matter, but the node's own key expires (180 days
-   by default): to avoid re-authenticating, use **Disable key expiry** on
-   the machine in the Tailscale admin console.
+   `%LocalAppData%\rex\tsnet`. But the flag is stored with the others, and
+   `rex server run` fails at startup if the file is missing ("reading
+   tailscale auth key: ... cannot find the file", service exit 1066), which
+   shows up at the next reboot. So once the node shows up in the tailnet,
+   re-run the install without the key flag, start it, and only then delete
+   the key file:
+
+   ```powershell
+   rex server install -- --tailscale --tailscale-hostname win-ai-rex
+   Start-Service RexServer-*
+   ```
+
+   The auth key expiring later doesn't matter, but the node's own key
+   expires (180 days by default): to avoid re-authenticating, use **Disable
+   key expiry** on the machine in the Tailscale admin console.
 
 4. If Simplewall is in whitelist mode, allow
    `C:\Program Files\Rex Server\rex.exe`.
