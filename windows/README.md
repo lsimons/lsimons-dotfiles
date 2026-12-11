@@ -157,6 +157,72 @@ The OneDrive step warns and pauses if Known Folder Move has redirected your
 Desktop/Documents/Pictures into OneDrive — download those files locally first,
 or you'll lose access to online-only copies.
 
+### Rex server (optional, manual)
+
+Serve [Rex](https://superlogical.com/rex) on the tailnet so the Rex app on
+another machine (e.g. the host Mac) can open terminals here. Not scripted;
+this is the Windows counterpart of what `rex/install.py` does on Omarchy
+with `remoteAccess.rex`, using the same `<host>-rex` device name. Upstream
+docs: [installation](https://www.superlogical.com/rex/docs/windows/installation.md),
+[running](https://www.superlogical.com/rex/docs/windows/running.md),
+[remote access](https://www.superlogical.com/rex/docs/linux/remote-access.md#windows).
+
+1. Install the server (admin pwsh). It lands in `%ProgramFiles%\Rex Server`
+   and on the system PATH, but nothing starts yet. Open a new terminal after.
+   On ARM64 there is `rex-windows-arm64.msi`; the docs also offer WinGet.
+
+   ```powershell
+   $msi = "$env:TEMP\rex-windows-amd64.msi"
+   Invoke-WebRequest https://blob.superlogical.com/download/rex/stable/latest/rex-windows-amd64.msi -OutFile $msi
+   msiexec /i $msi /qn
+   ```
+
+2. Create a Tailscale auth key (admin console → Settings → Keys). Tick
+   **Pre-approved**, otherwise the tailnet's device approval makes you
+   approve the node by hand. Save it to a file: a Windows Service has no
+   stdin, so the key can't be passed any other way.
+
+3. Install the server as a boot-time Windows Service (admin pwsh). It runs
+   as your own account and keeps running while nobody is signed in. Flags
+   after `--` are stored and used on every start; re-running replaces them.
+   `--listen` is refused on Windows (use `--extra-listen` to add endpoints).
+
+   ```powershell
+   rex server install -- --tailscale --tailscale-hostname win-ai-rex `
+     --tailscale-auth-key-file C:\Users\<you>\rex-ts-key.txt
+   ```
+
+   The key is only used to register the node; its identity is then kept in
+   `%LocalAppData%\rex\tsnet`. Delete the key file afterwards. The auth key
+   expiring later doesn't matter, but the node's own key expires (180 days
+   by default): to avoid re-authenticating, use **Disable key expiry** on
+   the machine in the Tailscale admin console.
+
+4. If Simplewall is in whitelist mode, allow
+   `C:\Program Files\Rex Server\rex.exe`.
+
+5. On the Mac: Rex → **Add Remote Host…** →
+   `https://win-ai-rex.<tailnet>.ts.net`.
+
+Notes:
+
+- Every PowerShell started from Rex prints *"Attempting to perform the
+  InitializeDefaultDrives operation on the 'FileSystem' provider failed."*
+  The cause is the UTM shared folder (`Z:`, WebDAV via `spice-webdavd`),
+  which PowerShell can't initialize from the service's session 0. Harmless:
+  the shell works and `Z:` is still readable. To avoid it, remove the shared
+  folder in UTM, or run the server at sign-in instead of as a service
+  (`rex server uninstall` as admin, then `rex server install --user -- ...`;
+  no admin needed, but the server stops when you sign out). The `--user`
+  variant is untested here.
+- A Rex terminal sets `TERM_PROGRAM=rex` and `REX_BLOCK`.
+- Alternative without Tailscale: SSH (`ssh://<user>@<vm-ip>` in the Mac app).
+  Needs Microsoft's OpenSSH Server, the network set to Private (the sshd
+  firewall rule only allows Private), and for an admin account the key in
+  `C:\ProgramData\ssh\administrators_authorized_keys`.
+- Remove with `rex server uninstall` (admin) before uninstalling the MSI.
+  Config is `%AppData%\rex\init.lua`, state and logs `%LocalAppData%\rex`.
+
 ### Keep tools up to date
 
 `topgrade` (installed via Scoop) updates everything in one shot — Scoop packages,
