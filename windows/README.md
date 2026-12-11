@@ -77,8 +77,10 @@ These cannot be scripted:
 
 1. Launch **Windows Terminal** once so its LocalState directory is created,
    then re-run `bootstrap-phase1.ps1` to drop the settings file in place.
-2. Sign in to **1Password** (Secret Key + passkey). Enable the SSH agent:
-   *Settings → Developer → Use the SSH agent*.
+2. Sign in to **1Password** (Secret Key + passkey). Leave its SSH agent
+   **off** (*Settings → Developer → Use the SSH agent*): phase 2 uses the
+   Windows OpenSSH agent, which needs the same named pipe. Export the bot
+   SSH key (private, with a passphrase) to `~\.ssh\id_lsimons_bot_ed25519`.
 3. Sign in to **Vivaldi** with the bot account.
 4. `gh auth login` — OAuth flow in the browser.
 5. `claude` → `/login` — OAuth flow in the browser.
@@ -90,19 +92,38 @@ These cannot be scripted:
 
 ### Phase 2 — credentials
 
-From **pwsh 7** (`pwsh`), with 1Password signed in and CLI integration on:
+Commit signing works like the AI key on macOS/Linux: the private key is a
+passphrase-protected file on disk, held by an ordinary ssh-agent (here the
+Windows OpenSSH Authentication Agent service), and git signs with
+`C:\Windows\System32\OpenSSH\ssh-keygen.exe` rather than 1Password's
+`op-ssh-sign`. So signing never waits on a 1Password approval on this
+machine's screen, and works from Rex or SSH sessions.
+
+Phase 2 no longer needs 1Password: it derives the `.pub` from the private
+key file (asking for the passphrase once, only when the `.pub` is missing).
+
+From **pwsh 7** (`pwsh`), with the private key exported:
 
 ```powershell
 cd ~\git\lsimons-dotfiles\windows
 .\bootstrap-phase2.ps1
 ```
 
+Phase 2 enables the `ssh-agent` service through gsudo (one UAC prompt).
+Then add the key once; the Windows agent keeps it across reboots:
+
+```powershell
+& C:\Windows\System32\OpenSSH\ssh-add.exe ~\.ssh\id_lsimons_bot_ed25519
+```
+
+Use Windows' `ssh-add.exe`, not Git for Windows' copy in `usr\bin`, which
+can't reach the agent's named pipe.
+
 Optional flags:
 
 ```powershell
 .\bootstrap-phase2.ps1 -DryRun
 .\bootstrap-phase2.ps1 -Repos @('lsimons/lsimons-dotfiles','lsimons/lsimons-arch')
-.\bootstrap-phase2.ps1 -SshKeyItem 'op://Private/my ssh key/public key'
 ```
 
 ### Phase 3 — mise runtimes
@@ -130,13 +151,12 @@ identity-coupled manual steps differ:
 
   ```powershell
   .\bootstrap-phase2.ps1 `
-    -SshKeyItem 'op://Private/<your ssh key item>/public key' `
     -GitName    'Leo Simons' `
     -GitEmail   'mail@leosimons.com'
   ```
 
-  Phase 2 always writes the public key to `~\.ssh\id_lsimons_bot_ed25519.pub`
-  regardless of which 1Password item it came from — the filename is
+  Export your own private key to `~\.ssh\id_lsimons_bot_ed25519`: phase 2
+  always uses that path (and derives the `.pub` next to it). The filename is
   misleading on a personal machine but the contents are your key. Runs of
   `git commit` and `git log --show-signature` in Verify below confirm which
   key is in use.
@@ -259,7 +279,8 @@ the Windows side needs two things this directory provides:
   SSH agent into `~/.1password/agent.sock` inside WSL, as a systemd user
   service. Without it the topic warns and skips the bridge.
 - **1Password's SSH agent enabled** in the Windows app (Settings →
-  Developer → "Use the SSH agent"). The 1Password CLI installed by
+  Developer → "Use the SSH agent"). This conflicts with phase 2's Windows
+  ssh-agent (same named pipe): pick one per machine. The 1Password CLI installed by
   phase 1 (`op.exe`) is what `op` inside WSL runs, so biometric unlock
   works there too.
 

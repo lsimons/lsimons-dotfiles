@@ -46,7 +46,7 @@ Picked for: native ARM64 availability, declarative scripting, mirrors macOS dotf
 | Firewall | **Simplewall** (alert mode) | Little Snitch has no Windows build. Simplewall is the closest interactive filter. |
 | Security audit | **Pareto Security** | Cross-platform; same as macOS. |
 | Agent | **Claude Code** (native Windows, via `irm` installer) | No WSL2 required as of 2026; Git for Windows is the only prereq. |
-| Secrets | **1Password + op CLI** | Same as macOS. SSH agent works via named pipe on Windows. |
+| Secrets | **1Password + op CLI** | Same as macOS. The signing key is a passphrase-protected file in the Windows OpenSSH agent, as with the AI key on macOS/Linux. |
 
 Explicitly rejected:
 
@@ -102,21 +102,22 @@ Phase 1 is fully unattended. No signed-in accounts required yet.
 
 Can't be automated by design:
 
-- **1Password**: sign in (Secret Key + passkey/biometric), connect the browser extension, enable the desktop app, enable the SSH agent
+- **1Password**: sign in (Secret Key + passkey/biometric), connect the browser extension, enable the desktop app; leave the SSH agent off and export the bot SSH key to `~\.ssh\id_lsimons_bot_ed25519`
 - **GitHub**: `gh auth login` (OAuth browser flow)
 - **Vivaldi**: sign in to the bot account, enable sync
 - **Claude Code**: run `claude` and use `/login` for the browser OAuth flow
 - **Pareto Security**: run checks, remediate until green
 - **Simplewall**: enable filtering, start in alert mode
 
-### 5. Run bootstrap-phase2 (needs 1Password signed in)
+### 5. Run bootstrap-phase2 (needs the bot SSH key exported)
 
-Phase 2 pulls secrets via `op read`:
+Phase 2 doesn't talk to 1Password; it works from the private key file exported by hand:
 
-1. Writes bot SSH public key from 1Password
-2. Configures Git to sign commits using the 1Password SSH agent (`ssh.exe` over the Windows named pipe)
-3. Sets git user identity (name / email / signingkey) from `machines/<hostname>.json` if present
-4. Clones bot repos into `~/git/`
+1. Derives the bot SSH public key from the private key file (passphrase prompt, only when the `.pub` is missing)
+2. Enables the Windows OpenSSH `ssh-agent` service and checks the private key has been `ssh-add`ed (once; the agent keeps it across reboots)
+3. Configures Git to sign commits with Windows' `ssh-keygen.exe` against that agent, not 1Password's `op-ssh-sign`, so signing works without a 1Password prompt on screen (e.g. from Rex)
+4. Sets git user identity (name / email / signingkey) from script parameters (bot defaults)
+5. Clones bot repos into `~/git/`
 
 ### 6. Switch Simplewall to alert mode
 
@@ -129,7 +130,7 @@ The key security control. Every new outbound connection prompts for approve/deny
 | Package install | `brew install` | `winget` for GUI, `scoop` for CLI |
 | Declarative manifest | shell loops in `install.py` | `packages.winget.yaml` + `scoopfile.json` |
 | Network firewall | Little Snitch | Simplewall (rougher UX, similar model) |
-| SSH agent | 1Password socket | 1Password named pipe, `SSH_AUTH_SOCK` env or `ssh.exe` config |
+| SSH agent | launchd ssh-agent (AI key), 1Password socket (human) | Windows OpenSSH agent service on the named pipe (1Password's SSH agent off) |
 | Shell | zsh | pwsh 7 |
 | XDG dirs | real | emulated via env vars pointing at `$env:LOCALAPPDATA` subfolders |
 | Symlinks | `ln -s` works | `New-Item -ItemType SymbolicLink` — needs Developer Mode or admin |

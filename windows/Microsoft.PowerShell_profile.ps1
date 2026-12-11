@@ -50,10 +50,10 @@ if ($PSStyle) {
   $PSStyle.FileInfo.Directory = "`e[1;34m"
 }
 
-# --- 1Password SSH agent (named pipe) ---
-# Tools that honour SSH_AUTH_SOCK on Windows need the pipe path.
-# OpenSSH's own ssh.exe reads it via the OpenSSH Authentication Agent service,
-# which 1Password replaces when developer mode is on.
+# --- SSH agent (named pipe) ---
+# Tools that honour SSH_AUTH_SOCK on Windows need the pipe path. The pipe is
+# served by the Windows OpenSSH Authentication Agent service (bootstrap-phase2),
+# or by 1Password instead when its SSH agent is turned on.
 if (-not $env:SSH_AUTH_SOCK) {
   $env:SSH_AUTH_SOCK = '\\.\pipe\openssh-ssh-agent'
 }

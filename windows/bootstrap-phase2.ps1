@@ -4,12 +4,27 @@
     Phase 2 bootstrap: account-coupled setup for Windows 11 (ARM64 AI-agent VM or x64 workstation).
 
 .DESCRIPTION
-    Run AFTER phase 1 AND after signing into 1Password, GitHub, and Claude.
+    Run AFTER phase 1, after signing into GitHub and Claude, and after
+    exporting the bot SSH private key from 1Password to
+    ~\.ssh\id_lsimons_bot_ed25519 (with a passphrase).
 
     Does the things that need credentials:
-      - Pull bot SSH public key from 1Password
-      - Configure git identity + commit signing via the 1Password SSH agent
+      - Derive the bot SSH public key from the private key file
+        (asks for the passphrase once, only when the .pub is missing)
+      - Enable the Windows OpenSSH ssh-agent service (via gsudo / UAC)
+      - Configure git identity + commit signing with ssh-keygen against
+        that agent (not 1Password's op-ssh-sign)
       - Optionally clone a list of repos
+
+    Same model as the AI key on macOS/Linux: the private key is a
+    passphrase-protected file exported from 1Password by hand to
+    ~\.ssh\id_lsimons_bot_ed25519, and an ordinary ssh-agent holds it.
+    Signing then never needs a 1Password approval on this machine's screen,
+    so it works from Rex/SSH sessions. The Windows agent keeps added keys
+    across reboots, so the passphrase is entered once (ssh-add).
+
+    1Password's SSH agent must be OFF (Settings > Developer): it and the
+    Windows agent both want \\.\pipe\openssh-ssh-agent.
 
     Idempotent.
 
@@ -17,10 +32,6 @@
 
 .PARAMETER DryRun
     Print what would happen without making changes.
-
-.PARAMETER SshKeyItem
-    1Password item reference for the bot SSH public key. The item must have
-    a 'public key' field. Defaults to the bot's convention.
 
 .PARAMETER GitName
     Overrides the git user.name. Default: "Leo-Bot Simons".
@@ -39,7 +50,6 @@
 [CmdletBinding()]
 param(
   [switch]$DryRun,
-  [string]$SshKeyItem = 'op://AI/lsimons-bot ssh key/public key',
   [string]$GitName    = 'Leo-Bot Simons',
   [string]$GitEmail   = 'bot@leosimons.com',
   [string]$GitDir     = 'C:\git',
@@ -72,65 +82,83 @@ function Invoke-Step {
 Write-Info "lsimons-dotfiles Windows bootstrap-phase2"
 if ($DryRun) { Write-Dry "dry-run mode --no changes will be made" }
 
-foreach ($cmd in 'op','git','ssh') {
-  if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) {
-    throw "Required command not found: $cmd --run bootstrap-phase1.ps1 first"
-  }
-}
-
-# Verify op session is active
-if (-not $DryRun) {
-  try {
-    $null = op whoami 2>$null
-    if ($LASTEXITCODE -ne 0) { throw }
-  } catch {
-    throw "1Password CLI is not signed in. Run 'op signin' (or sign into the desktop app with CLI integration enabled) and retry."
-  }
-  Write-Ok "op signed in"
+if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+  throw "Required command not found: git --run bootstrap-phase1.ps1 first"
 }
 
 # ---------------------------------------------------------------------------
-# SSH public key from 1Password
+# SSH key
 # ---------------------------------------------------------------------------
 
 $sshDir = Join-Path $env:USERPROFILE '.ssh'
-$pubkeyPath = Join-Path $sshDir 'id_lsimons_bot_ed25519.pub'
+$keyPath    = Join-Path $sshDir 'id_lsimons_bot_ed25519'
+$pubkeyPath = "$keyPath.pub"
 
-Invoke-Step "Write bot SSH public key from 1Password to $pubkeyPath" {
-  if (-not (Test-Path $sshDir)) {
-    New-Item -ItemType Directory -Force -Path $sshDir | Out-Null
+# Windows' own OpenSSH, not Git for Windows' (msys) copies: only these talk
+# to the Windows ssh-agent named pipe.
+$winOpenSsh = Join-Path $env:SystemRoot 'System32\OpenSSH'
+$sshKeygen  = Join-Path $winOpenSsh 'ssh-keygen.exe'
+$sshAdd     = Join-Path $winOpenSsh 'ssh-add.exe'
+foreach ($exe in $sshKeygen, $sshAdd) {
+  if (-not (Test-Path $exe)) {
+    throw "$exe not found. Install the Windows 'OpenSSH Client' optional feature."
   }
-  $pubkey = op read $SshKeyItem 2>$null
+}
+
+if (-not $DryRun -and -not (Test-Path $keyPath)) {
+  throw "$keyPath does not exist. Export the bot SSH key from 1Password (with a passphrase) to that path, then re-run."
+}
+
+Invoke-Step "Derive the bot SSH public key $pubkeyPath" {
+  if (Test-Path $pubkeyPath) {
+    Write-Ok "$pubkeyPath already exists"
+    return
+  }
+  Write-Info "ssh-keygen asks for the key's passphrase"
+  $pubkey = & $sshKeygen -y -f $keyPath
   if ($LASTEXITCODE -ne 0 -or -not $pubkey) {
-    throw "Could not read $SshKeyItem from 1Password. Adjust -SshKeyItem or fix the vault item."
+    throw "Could not derive the public key from $keyPath (wrong passphrase?)"
   }
   Set-Content -Path $pubkeyPath -Value $pubkey -Encoding ascii -NoNewline
   Write-Ok "wrote $pubkeyPath"
 }
 
 # ---------------------------------------------------------------------------
+# Windows OpenSSH ssh-agent
+# ---------------------------------------------------------------------------
+
+Invoke-Step "Enable the Windows OpenSSH ssh-agent service" {
+  $svc = Get-Service ssh-agent
+  if ($svc.StartType -eq 'Automatic' -and $svc.Status -eq 'Running') {
+    Write-Ok "ssh-agent service already automatic and running"
+    return
+  }
+  if (-not (Get-Command gsudo -ErrorAction SilentlyContinue)) {
+    throw "gsudo not found (phase 1 installs it). Or run as admin: Set-Service ssh-agent -StartupType Automatic; Start-Service ssh-agent"
+  }
+  gsudo pwsh -NoProfile -Command 'Set-Service ssh-agent -StartupType Automatic; Start-Service ssh-agent'
+  if ($LASTEXITCODE -ne 0) {
+    throw "Could not start the ssh-agent service. Is 1Password's SSH agent still on (Settings > Developer)? It holds the same named pipe."
+  }
+  Write-Ok "ssh-agent service automatic and running"
+}
+
+Invoke-Step "Check the bot SSH private key is in the agent" {
+  $fingerprint = (& $sshKeygen -lf $pubkeyPath) -split ' ' | Select-Object -Index 1
+  $loaded = & $sshAdd -l 2>$null
+  if ($loaded -match [regex]::Escape($fingerprint)) {
+    Write-Ok "key $fingerprint is in the agent"
+  } else {
+    Write-WarnMsg "key not in the agent yet. Run once (asks for the passphrase; the agent keeps it across reboots):"
+    Write-WarnMsg "  & '$sshAdd' '$keyPath'"
+  }
+}
+
+# ---------------------------------------------------------------------------
 # Git config
 # ---------------------------------------------------------------------------
 
-function Find-OpSshSign {
-  $candidates = @(
-    "$env:LOCALAPPDATA\1Password\app\8\op-ssh-sign.exe",
-    "$env:ProgramFiles\1Password\app\8\op-ssh-sign.exe"
-  )
-  foreach ($p in $candidates) { if (Test-Path $p) { return $p } }
-  # Fallback: look anywhere under 1Password install
-  Get-ChildItem -Path $env:LOCALAPPDATA,$env:ProgramFiles -Filter 'op-ssh-sign.exe' `
-                -Recurse -ErrorAction SilentlyContinue |
-    Select-Object -First 1 -ExpandProperty FullName
-}
-
 Invoke-Step "Configure git identity and SSH commit signing" {
-  $opSshSign = Find-OpSshSign
-  if (-not $opSshSign) {
-    throw "op-ssh-sign.exe not found. Install 1Password desktop and enable 'Use the SSH agent' in Developer settings."
-  }
-  Write-Info "op-ssh-sign: $opSshSign"
-
   git config --global user.name       $GitName
   git config --global user.email      $GitEmail
   git config --global user.signingkey $pubkeyPath
@@ -139,7 +167,7 @@ Invoke-Step "Configure git identity and SSH commit signing" {
   Set-Content -Path $allowedSigners -Value "$GitEmail $pubkeyContent" -Encoding ascii -NoNewline
 
   git config --global gpg.format                 ssh
-  git config --global gpg.ssh.program            $opSshSign
+  git config --global gpg.ssh.program            $sshKeygen
   git config --global gpg.ssh.allowedSignersFile $allowedSigners
   git config --global commit.gpgsign             true
   git config --global tag.gpgsign                true
@@ -151,7 +179,7 @@ Invoke-Step "Configure git identity and SSH commit signing" {
 
   Write-Ok "git identity: $GitName <$GitEmail>"
   Write-Ok "allowed signers: $allowedSigners"
-  Write-Ok "git will sign commits via 1Password SSH agent"
+  Write-Ok "git will sign commits with $sshKeygen via the Windows ssh-agent"
 }
 
 # ---------------------------------------------------------------------------
