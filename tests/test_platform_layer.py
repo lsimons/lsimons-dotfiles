@@ -438,6 +438,76 @@ class NpmGlobalInstalledTests(unittest.TestCase):
             self.assertFalse(helpers.npm_global_installed("ccusage"))
 
 
+class GlobalMiseLockfileTests(unittest.TestCase):
+    """mise_use makes sure ~/.config/mise/mise.lock exists; mise maintains it after."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.lockfile = Path(self.tmp.name) / "mise.lock"
+        patcher = mock.patch.object(helpers, "MISE_GLOBAL_LOCKFILE", self.lockfile)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(self.tmp.cleanup)
+        helpers.set_dry_run(False)
+
+    def tearDown(self):
+        helpers.set_dry_run(False)
+
+    def test_platform_names_match_mise(self):
+        self.assertEqual(helpers.mise_platform("Darwin", "arm64"), "macos-arm64")
+        self.assertEqual(helpers.mise_platform("Darwin", "x86_64"), "macos-x64")
+        self.assertEqual(helpers.mise_platform("Linux", "aarch64"), "linux-arm64")
+        self.assertEqual(helpers.mise_platform("Linux", "x86_64"), "linux-x64")
+
+    def test_missing_lockfile_is_created_for_this_platform_only(self):
+        done = subprocess.CompletedProcess([], 0)
+        with mock.patch.object(helpers.subprocess, "run", return_value=done) as run, \
+                mock.patch.object(helpers, "success"):
+            self.assertTrue(helpers.ensure_global_mise_lockfile())
+        run.assert_called_once_with(
+            ["mise", "lock", "--global", "--platform", helpers.mise_platform()], check=False
+        )
+
+    def test_existing_lockfile_is_left_to_mise(self):
+        self.lockfile.write_text("lockfile_version = 3\n")
+        with mock.patch.object(helpers.subprocess, "run") as run:
+            self.assertTrue(helpers.ensure_global_mise_lockfile())
+        run.assert_not_called()
+
+    def test_dry_run_runs_nothing(self):
+        helpers.set_dry_run(True)
+        with mock.patch.object(helpers.subprocess, "run") as run, \
+                mock.patch.object(helpers, "dry"):
+            self.assertTrue(helpers.ensure_global_mise_lockfile())
+            self.assertTrue(helpers.mise_use("node@24"))
+        run.assert_not_called()
+        self.assertFalse(self.lockfile.exists())
+
+    def test_failed_lock_warns_and_does_not_raise(self):
+        failed = subprocess.CompletedProcess([], 1)
+        with mock.patch.object(helpers.subprocess, "run", return_value=failed), \
+                mock.patch.object(helpers, "warn") as warn:
+            self.assertFalse(helpers.ensure_global_mise_lockfile())
+        warn.assert_called_once()
+
+    def test_mise_use_locks_after_success_only(self):
+        done = subprocess.CompletedProcess([], 0)
+        with mock.patch.object(helpers.subprocess, "run", return_value=done) as run, \
+                mock.patch.object(helpers, "success"):
+            self.assertTrue(helpers.mise_use("node@24"))
+        self.assertEqual(
+            [c.args[0][:3] for c in run.call_args_list],
+            [["mise", "use", "-g"], ["mise", "lock", "--global"]],
+        )
+
+        with mock.patch.object(
+            helpers.subprocess, "run",
+            side_effect=subprocess.CalledProcessError(1, ["mise"]),
+        ) as run:
+            self.assertFalse(helpers.mise_use("node@24"))
+        run.assert_called_once()
+
+
 class InstallNpmToolTests(unittest.TestCase):
     """install_npm_tool installs npm CLIs with mise, not `npm install -g`."""
 
