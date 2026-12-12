@@ -13,10 +13,10 @@ from helpers import (
     dry,
     error,
     info,
+    install_npm_tool,
     is_dry_run,
     link_directory,
     npm_global_installed,
-    npm_install_global,
     npm_uninstall_global,
     parse_dry_run,
     render_agents_md,
@@ -25,13 +25,17 @@ from helpers import (
 )
 
 PACKAGE = '@earendil-works/pi-coding-agent'
+# Installed through mise's npm backend so the 7-day minimum_release_age
+# applies; the version is a major prefix on purpose (see install_npm_tool).
+# Renovate bumps it.
+PI_SPEC = 'npm:@earendil-works/pi-coding-agent@1'
 # Pre-1.0 name, deprecated upstream. It ships the same `pi` binary, so it
 # must be removed before the new package can be installed.
 LEGACY_PACKAGE = '@mariozechner/pi-coding-agent'
 
 
 def install_npm_package():
-    """Install the pi-coding-agent npm package via mise-managed npm."""
+    """Install the pi-coding-agent npm package via mise's npm backend."""
     info("Installing pi-coding-agent npm package...")
 
     if npm_global_installed(LEGACY_PACKAGE):
@@ -40,11 +44,7 @@ def install_npm_package():
             error(f"Failed to uninstall {LEGACY_PACKAGE}")
             return 1
 
-    if npm_global_installed(PACKAGE):
-        success("pi-coding-agent already installed")
-        return 0
-
-    if npm_install_global(PACKAGE):
+    if install_npm_tool(PI_SPEC):
         success("pi-coding-agent installed")
         return 0
 
@@ -89,6 +89,11 @@ def configure_agent():
         # Load the shared skills dir (same skills as the claude/codex/copilot/
         # opencode topics) alongside pi's own auto-discovered ~/.pi/agent/skills.
         "skills": [str(SKILLS_DIR)],
+        # `pi update` (also run by topgrade's pi step) would otherwise
+        # reinstall pi with `npm install -g ...@latest --min-release-age=0`,
+        # bypassing both the version pin and the release-age soak. mise
+        # upgrades within the pinned major and honours minimum_release_age.
+        "selfUpdateCommand": ["mise", "upgrade", f"npm:{PACKAGE}"],
     }
 
     if settings_json.exists():

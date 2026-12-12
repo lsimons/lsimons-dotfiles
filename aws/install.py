@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Installation script for AWS CLI + saml2aws"""
 
-import os
 import re
 import subprocess
 import sys
@@ -34,6 +33,10 @@ output = json
 # saml2aws's default Okta provider depends on, so that provider always fails
 # with 401 even with correct credentials. The Browser provider drives an
 # actual browser through the login flow instead, so it works with OIE.
+# The Playwright CLI that pre-fetches Chromium for saml2aws's Browser
+# provider, run through mise's npm backend (see install_npm_tool).
+PLAYWRIGHT_SPEC = "npm:playwright@1"
+
 SAML2AWS_SETTINGS = {
     "provider": "Browser",
     "download_browser_driver": "true",
@@ -114,16 +117,15 @@ def main():
         set_ini_value(SAML2AWS_CONFIG_FILE, "default", key, value)
 
     info("Installing Playwright's Chromium driver for saml2aws's Browser provider...")
-    if not command_exists("pnpm") and not is_dry_run():
-        error("pnpm not found; install the 'node' topic first")
+    if not command_exists("mise") and not is_dry_run():
+        error("mise not found; install the 'mise' topic first")
         return 1
-    # pnpm is a corepack shim (see the node topic). The first invocation
-    # after `corepack enable pnpm` downloads the pnpm binary, and corepack
-    # asks "Do you want to continue? [Y/n]" before doing so. Installers
-    # must be non-interactive, so opt out of that prompt.
-    env = {**os.environ, "COREPACK_ENABLE_DOWNLOAD_PROMPT": "0"}
+    # `mise exec` installs the npm package into mise's own directory (not
+    # into the global config) and runs it. A version prefix rather than an
+    # exact release keeps mise's 7-day minimum_release_age in force for it
+    # and its dependencies; Renovate bumps the prefix.
     try:
-        run_cmd(["pnpm", "dlx", "playwright", "install", "chromium"], env=env)
+        run_cmd(["mise", "exec", PLAYWRIGHT_SPEC, "--", "playwright", "install", "chromium"])
         success("Playwright Chromium driver installed")
     except subprocess.CalledProcessError:
         error("Failed to install Playwright's Chromium driver")

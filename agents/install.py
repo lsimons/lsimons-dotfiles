@@ -18,11 +18,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "script"))
 from helpers import (
     SKILLS_DIR,
     XDG_CONFIG_HOME,
-    command_exists,
     info,
+    install_npm_tool,
     is_dry_run,
     link_directory,
-    npm_install_global,
     parse_dry_run,
     run_cmd,
     success,
@@ -38,24 +37,10 @@ UNIVERSAL_SKILL_DIRS = (
     XDG_CONFIG_HOME / "agents" / "skills",
 )
 
-
-def agent_browser_works():
-    """Report whether `agent-browser` is installed *and* runnable.
-
-    A bare PATH probe is not enough: mise leaves a shim behind for every
-    global npm package, including ones installed into a node version that
-    is no longer active. That happens on a fresh install, where the codex
-    topic's npm-backed tool pulls in the latest node before the node topic
-    pins node 24. The stale shim then fails with "No version is set for
-    shim: agent-browser" and has to be reinstalled into the active node.
-    """
-    if not command_exists("agent-browser"):
-        return False
-    result = run_cmd(["agent-browser", "--version"], check=False, capture_output=True)
-    if result.returncode != 0:
-        warn("agent-browser is on PATH but does not run; reinstalling")
-        return False
-    return True
+# Installed through mise's npm backend so the 7-day minimum_release_age
+# applies. Below 1.0 every minor may break, so the prefix is major.minor
+# (see install_npm_tool). Renovate bumps it.
+AGENT_BROWSER_SPEC = "npm:agent-browser@0.45"
 
 
 def install_agent_browser():
@@ -63,17 +48,18 @@ def install_agent_browser():
 
     The skill itself is a discovery stub: it shells out to `agent-browser`,
     which serves version-matched instructions and drives its own Chrome
-    build. npm blocks the package's postinstall script by default, so fetch
-    the browser explicitly.
+    build. Install scripts are not relied on (npm and mise both skip them
+    by default), so fetch the browser explicitly. The Chrome build is the one this agent-browser
+    release names, so pinning agent-browser pins it too.
+
+    `mise use -g` is idempotent and also removes a copy an earlier
+    `npm install -g` left in the active node (see install_npm_tool).
     """
-    if agent_browser_works():
-        success("agent-browser already installed")
-    else:
-        info("Installing agent-browser...")
-        if not npm_install_global("agent-browser"):
-            warn("Failed to install agent-browser; its skill will not work")
-            return
-        success("agent-browser installed")
+    info("Installing agent-browser...")
+    if not install_npm_tool(AGENT_BROWSER_SPEC):
+        warn("Failed to install agent-browser; its skill will not work")
+        return
+    success("agent-browser installed")
 
     if run_cmd(["agent-browser", "install"], check=False).returncode != 0:
         warn("`agent-browser install` failed; run it by hand to fetch Chrome")

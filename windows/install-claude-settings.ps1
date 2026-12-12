@@ -100,26 +100,40 @@ Invoke-Step "Install statusline-command.ps1" {
 }
 
 Invoke-Step "Install ccusage (monthly spend in the status line)" {
-  # Mirrors claude/install.py. Non-fatal: without ccusage the status line
-  # just hides the monthly segment.
-  if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
-    Write-WarnMsg "npm not found; skipping ccusage (install the node tool via mise first)"
+  # Mirrors claude/install.py: a mise npm tool, pinned to a major so that
+  # the release-age soak applies (an exact version would skip it). Renovate
+  # bumps the spec. Non-fatal: without ccusage the status line just hides
+  # the monthly segment.
+  $ccusageSpec = 'npm:ccusage@20'
+  if (-not (Get-Command mise -ErrorAction SilentlyContinue)) {
+    Write-WarnMsg "mise not found; skipping ccusage (run bootstrap-phase1.ps1 first)"
     return
   }
-  npm ls --global --depth=0 ccusage *> $null
-  if ($LASTEXITCODE -eq 0) {
-    Write-Ok "ccusage already installed"
-  } else {
-    npm install --global ccusage
-    if ($LASTEXITCODE -ne 0) {
-      Write-WarnMsg "Failed to install ccusage; status line cost segment will be hidden"
-      return
+  # A copy from an earlier `npm install --global` would shadow the mise one.
+  if (Get-Command npm -ErrorAction SilentlyContinue) {
+    npm ls --global --depth=0 ccusage *> $null
+    if ($LASTEXITCODE -eq 0) {
+      Write-Info "Removing the npm-global ccusage; mise manages it now"
+      npm uninstall --global ccusage
+      if ($LASTEXITCODE -ne 0) {
+        Write-WarnMsg "Failed to uninstall the npm-global ccusage; status line cost segment may use it"
+        return
+      }
     }
-    Write-Ok "ccusage installed"
   }
+  # Pass the 7-day minimum release age explicitly: the macOS/Linux mise
+  # topic writes it to mise's global config, but the Windows bootstrap may
+  # not, and mise's own default is 24h.
+  mise use --global --minimum-release-age 7d $ccusageSpec
+  if ($LASTEXITCODE -ne 0) {
+    Write-WarnMsg "Failed to install ccusage; status line cost segment will be hidden"
+    return
+  }
+  Write-Ok "ccusage installed"
   # ccusage pings home once a day unless told not to. The env var in
   # settings.json covers Claude Code; this covers running ccusage by hand.
-  ccusage telemetry disable
+  # Through mise exec: this session's PATH predates the install.
+  mise exec -- ccusage telemetry disable
   if ($LASTEXITCODE -eq 0) { Write-Ok "ccusage telemetry disabled" }
   else { Write-WarnMsg "Failed to disable ccusage telemetry" }
 }

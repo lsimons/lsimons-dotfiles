@@ -1,9 +1,10 @@
 import importlib.util
 import json
+import re
 import shlex
-import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -141,36 +142,6 @@ class DeterministicAgentIntegrationTests(unittest.TestCase):
         )
         self.assertIn("node", dependencies)
 
-    def test_agent_browser_stale_mise_shim_counts_as_not_installed(self):
-        """A shim left behind by npm under an inactive node must be replaced.
-
-        On a fresh install mise pulls in the latest node for the npm-backed
-        codex tool before the node topic pins node 24, so the first
-        `npm install -g agent-browser` lands in a node that is later
-        deactivated. The shim still exists but fails to run.
-        """
-        with patch.object(sys, "path", [str(REPO_ROOT / "agents"), *sys.path]):
-            module = load_module(
-                "agents_install_test", REPO_ROOT / "agents/install.py"
-            )
-        broken = subprocess.CompletedProcess(["agent-browser", "--version"], 1)
-        with (
-            patch.object(module, "command_exists", return_value=True),
-            patch.object(module, "run_cmd", return_value=broken),
-            patch.object(module, "warn"),
-        ):
-            self.assertFalse(module.agent_browser_works())
-
-        working = subprocess.CompletedProcess(["agent-browser", "--version"], 0)
-        with (
-            patch.object(module, "command_exists", return_value=True),
-            patch.object(module, "run_cmd", return_value=working),
-        ):
-            self.assertTrue(module.agent_browser_works())
-
-        with patch.object(module, "command_exists", return_value=False):
-            self.assertFalse(module.agent_browser_works())
-
     def test_skills_come_from_the_sibling_lsimons_skills_checkout(self):
         module = load_module("agents_shared_test", REPO_ROOT / "agents/shared.py")
         self.assertEqual(
@@ -179,16 +150,134 @@ class DeterministicAgentIntegrationTests(unittest.TestCase):
         self.assertFalse((REPO_ROOT / "agents/skills").exists())
 
 
-class NpmGlobalsTests(unittest.TestCase):
-    def test_npm_globals_match_their_owning_topic_installers(self):
-        """The reinstall list repeats package names; keep it in step with the topics."""
-        module = load_module(
-            "reinstall_npm_globals_test", REPO_ROOT / "node/reinstall-npm-globals.py"
+def _renovate_patterns(custom_manager):
+    """A Renovate custom manager's regexes, translated to Python syntax.
+
+    Renovate's regexes are JavaScript: named groups are `(?<name>...)`
+    rather than Python's `(?P<name>...)`. Nothing here uses a lookbehind,
+    which would also start with `(?<`.
+    """
+    return [
+        re.compile(pattern.replace("(?<", "(?P<"))
+        for pattern in custom_manager["matchStrings"]
+    ]
+
+
+def _installer_files():
+    """Topic installers, their helpers and the Windows scripts."""
+    return (
+        sorted(REPO_ROOT.glob("*/install.py"))
+        + [REPO_ROOT / "script/helpers.py"]
+        + sorted((REPO_ROOT / "windows").glob("*.ps1"))
+    )
+
+
+NPM_SPEC = re.compile(r"""["']npm:((?:@[\w.-]+/)?[\w.-]+)(?:@([^"']*))?["']""")
+
+
+class NpmToolTests(unittest.TestCase):
+    """npm CLIs come from mise's npm backend, version-prefixed and Renovate-tracked."""
+
+    def setUp(self):
+        renovate = json.loads((REPO_ROOT / "renovate.json").read_text())
+        self.custom_managers = renovate["customManagers"]
+
+    def test_no_installer_installs_from_npm_directly(self):
+        """`npm install -g`, `pnpm dlx` and `npx` fetch npm's `latest`, with no soak."""
+        direct = re.compile(
+            # Python argv lists: ["npm", "install", ...], ["pnpm", "dlx", ...]
+            r"""["']npm["'],\s*["']install["']|["']pnpm["'],\s*["']dlx["']|["']npx["']"""
+            # PowerShell (or shell) command lines
+            r"|^\s*(npm\s+install|pnpm\s+dlx|npx)\b",
+            re.MULTILINE,
         )
-        for package, topic in module.NPM_GLOBALS:
-            installer = (REPO_ROOT / topic / "install.py").read_text()
-            with self.subTest(package=package):
-                self.assertIn(package, installer)
+        for path in _installer_files():
+            with self.subTest(path=path.relative_to(REPO_ROOT)):
+                self.assertIsNone(direct.search(path.read_text()))
+
+    def test_npm_specs_are_version_prefixes(self):
+        """mise skips minimum_release_age for an exact version, so pin a prefix."""
+        found = 0
+        for path in _installer_files():
+            for match in NPM_SPEC.finditer(path.read_text()):
+                version = match.group(2)
+                if version is None:
+                    # A bare `npm:<package>` names an installed tool, as in
+                    # pi's `mise upgrade` self-update command.
+                    continue
+                found += 1
+                with self.subTest(spec=match.group(0), path=path.name):
+                    self.assertRegex(version, r"^(0\.\d+|[1-9]\d*)$")
+
+        self.assertGreaterEqual(found, 7)
+
+    def test_renovate_tracks_every_npm_spec(self):
+        manager = next(
+            m for m in self.custom_managers if m.get("depTypeTemplate") == "mise-npm-tool"
+        )
+        file_patterns = [
+            re.compile(p.strip("/")) for p in manager["managerFilePatterns"]
+        ]
+        (pattern,) = _renovate_patterns(manager)
+        for path in _installer_files():
+            text = path.read_text()
+            specs = [m for m in NPM_SPEC.finditer(text) if m.group(2) is not None]
+            if not specs:
+                continue
+            relative = path.relative_to(REPO_ROOT).as_posix()
+            with self.subTest(path=relative):
+                self.assertTrue(any(fp.search(relative) for fp in file_patterns))
+                renovate_found = {
+                    (m.group("depName"), m.group("currentValue"))
+                    for m in pattern.finditer(text)
+                }
+                self.assertEqual(
+                    renovate_found, {(m.group(1), m.group(2)) for m in specs}
+                )
+
+    def test_renovate_tracks_the_corepack_pnpm_pin(self):
+        module = load_module("node_install_test", REPO_ROOT / "node/install.py")
+        self.assertRegex(module.PNPM_VERSION, r"^\d+\.\d+\.\d+$")
+        manager = next(
+            m for m in self.custom_managers if "datasource" in m["matchStrings"][0]
+        )
+        (pattern,) = _renovate_patterns(manager)
+        found = [
+            m.groupdict()
+            for m in pattern.finditer((REPO_ROOT / "node/install.py").read_text())
+        ]
+        self.assertEqual(
+            found,
+            [{"datasource": "npm", "depName": "pnpm", "currentValue": module.PNPM_VERSION}],
+        )
+
+    def test_pi_spec_names_the_package_it_migrates(self):
+        sys.path.insert(0, str(REPO_ROOT / "script"))
+        import helpers
+
+        module = load_module("pi_install_spec_test", REPO_ROOT / "pi-coding-agent/install.py")
+        self.assertEqual(helpers.npm_tool_package(module.PI_SPEC), module.PACKAGE)
+
+    def test_topgrade_does_not_upgrade_npm_globals_past_the_pins(self):
+        for config in ("topgrade/topgrade.toml.symlink", "windows/topgrade.toml"):
+            with self.subTest(config=config):
+                disabled = tomllib.loads((REPO_ROOT / config).read_text())["misc"]["disable"]
+                self.assertTrue({"node", "pnpm"} <= set(disabled))
+
+    def test_gemini_auto_update_is_turned_off_and_other_settings_kept(self):
+        module = load_module("gemini_install_test", REPO_ROOT / "gemini/install.py")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            settings_json = Path(tmpdir) / "settings.json"
+            settings_json.write_text(json.dumps({"general": {"vimMode": True}, "x": 1}))
+            with (
+                patch.object(module, "write_file") as write_file,
+                patch.object(module, "success"),
+            ):
+                module.disable_auto_update(settings_json)
+            written = json.loads(write_file.call_args.args[1])
+        self.assertEqual(
+            written, {"general": {"vimMode": True, "enableAutoUpdate": False}, "x": 1}
+        )
 
 
 if __name__ == "__main__":
