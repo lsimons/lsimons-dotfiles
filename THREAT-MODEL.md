@@ -164,9 +164,11 @@ Deployment facts:
     `[features.network_proxy] domains`.
   - I14 The only key path added to the Claude sandbox read allowlist is this machine's AI signing key pair.
     Enforced: `claude/install.py` `write_settings` (`ai_key_paths`).
-  - I15 Generated per-repository permissions allow `mise run <task>` only for task names declared in that
-    repository, never blanket `mise run`; this repository is skipped. Enforced: `agents/sync-repo-config.py`
-    `build_claude_settings`, `build_codex_rules`, `build_opencode_config`, `sync_repo`.
+  - I15 Generated per-repository permissions cover `mise run <task>` only for plain-identifier task names
+    declared in that repository, never blanket `mise run`: Claude allows, OpenCode asks, Codex gets no rule
+    (tasks run inside its sandbox). Writes stay inside the repository and never follow a symlinked
+    directory; this repository is skipped. Enforced: `agents/sync-repo-config.py` `parse_tasks`,
+    `build_claude_settings`, `build_codex_rules`, `build_opencode_config`, `write_generated`, `sync_repo`.
   - I16 Agent wrappers read provider API keys from 1Password at launch into the child's environment only.
     Enforced: `codex/rc.sh` `codex` (and the other `*/rc.sh` agent wrappers).
 - sinks: `~/.claude/settings.json` written by `write_settings`; `.claude/settings.json`,

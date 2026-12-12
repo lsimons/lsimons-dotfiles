@@ -59,8 +59,23 @@ python3 agents/sync-repo-config.py --dry-run
 ```
 
 Pass repository paths to sync only those repositories. The generated files are
-`.claude/settings.json`, `.codex/rules/mise.rules`, and
-`.opencode/opencode.json`.
+`.claude/settings.json` and `.opencode/opencode.json`. Each declared task
+`<task>` becomes:
+
+- Claude: `allow` for `mise run <task>` (Claude runs it in its sandbox).
+- OpenCode: `ask`, because OpenCode has no sandbox and the task body is
+  repository-controlled code.
+- Codex: no rule. A Codex `allow` rule runs the command outside the sandbox,
+  and the sandboxed agent can edit the task body, so tasks instead run inside
+  the workspace-write sandbox without a prompt. A `.codex/rules/mise.rules`
+  left by an earlier version is backed up and removed.
+
+Task names that are not plain identifiers (letters, digits, `:._-`) are
+skipped with a warning, so a task named `*` cannot become a blanket
+`mise run` rule. If `.claude`, `.codex`, `.codex/rules` or `.opencode` is a
+symlink, the script refuses to touch the files under it, so a repository
+cannot redirect the write into the global agent configuration. Files are
+written atomically, opening each directory without following symlinks.
 
 These paths are fully generated: there is no ownership marker and no merge
 with hand-edited content, so every run regenerates them from scratch. To
