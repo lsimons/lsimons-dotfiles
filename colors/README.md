@@ -37,7 +37,11 @@ Stop with Ctrl-C.
 
 Implementation: stdlib `http.server`, no extra deps. Writes are atomic
 (temp file + rename); listens on loopback only so the save endpoint isn't
-reachable from the network. The same file works offline (just open it
+reachable from the network. Saves need a per-run token that the server
+only gives out in the fragment of the URL it prints and opens
+(`…/#save-token=…`), so other users on the same machine can't save. With
+`--no-open`, open that printed URL; the plain `http://127.0.0.1:8765/`
+shows the editor but can't save. The same file works offline (just open it
 directly in a browser) — the status pill shows `offline` and the JS
 falls back to in-memory editing without persisting.
 

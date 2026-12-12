@@ -175,35 +175,21 @@ class ColorsServeSaveEndpointTests(unittest.TestCase):
         leftovers = list(Path(self.tmpdir).glob("*.tmp"))
         self.assertEqual(leftovers, [])
 
-    def test_get_serves_page_with_save_token_meta(self):
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
-        try:
-            conn.request("GET", "/")
-            resp = conn.getresponse()
-            page = resp.read().decode("utf-8")
-        finally:
-            conn.close()
-        self.assertEqual(resp.status, 200)
-        self.assertIn(f'content="{self.token}"', page)
-        self.assertIn('name="lsd-save-token"', page)
-
-    def test_get_fails_loudly_when_head_tag_missing(self):
-        # If lsd-colors.html ever loses its literal "<head>" tag (e.g. an
-        # attribute gets added), token injection must fail loudly rather
-        # than silently serving a page with no token -- which would make
-        # every autosave fail with a confusing 403.
-        serve.TARGET_HTML.write_text(
-            "<!doctype html>\n<html><body>no head tag</body></html>\n",
-            encoding="utf-8",
-        )
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
-        try:
-            conn.request("GET", "/")
-            resp = conn.getresponse()
-            resp.read()
-        finally:
-            conn.close()
-        self.assertEqual(resp.status, 500)
+    def test_get_serves_the_page_without_the_save_token(self):
+        # Any local user can GET the page, so it must not carry the token
+        # (that would let another account on the machine save; the
+        # Origin and Content-Type checks only stop browsers).
+        for path in ("/", "/lsd-colors.html"):
+            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+            try:
+                conn.request("GET", path)
+                resp = conn.getresponse()
+                page = resp.read().decode("utf-8")
+            finally:
+                conn.close()
+            self.assertEqual(resp.status, 200)
+            self.assertIn("seed", page)
+            self.assertNotIn(self.token, page)
 
     def test_concurrent_saves_use_separate_temp_files_and_dont_corrupt(self):
         bodies = [
@@ -228,27 +214,30 @@ class ColorsServeSaveEndpointTests(unittest.TestCase):
         self.assertEqual(leftovers, [])
 
 
-class SaveTokenStrippedFromSavedPageTests(unittest.TestCase):
-    """Guard the JS-side stripping of the injected token meta tag.
+class SaveTokenDeliveryTests(unittest.TestCase):
+    """The token reaches only the owner's browser, in the URL fragment."""
 
-    doSave() in colors/lsd-colors.html clones the live document and must
-    remove the server-injected <meta name="lsd-save-token"> before
-    serializing, so a stale token never gets baked into the file on disk
-    (the injected token changes every server restart). This can't be
-    exercised without a real browser, so this is a source-level
-    regression guard: it fails loudly if someone edits the clone-cleanup
-    selector list and drops the token-meta removal.
-    """
+    def test_editor_url_carries_the_token_in_the_fragment(self):
+        url = serve.editor_url(8765, "abc123")
+        self.assertEqual(url, "http://127.0.0.1:8765/#save-token=abc123")
 
-    def test_clone_cleanup_strips_save_token_meta(self):
-        html_path = REPO_ROOT / "colors" / "lsd-colors.html"
-        source = html_path.read_text(encoding="utf-8")
-        self.assertIn(
-            'meta[name="lsd-save-token"]',
-            source,
-            "doSave()'s clone-cleanup selector must remove the injected "
-            "save-token <meta> tag before saving",
-        )
+    def test_launcher_is_owner_only_and_redirects_to_the_editor_url(self):
+        url = serve.editor_url(8765, "abc123")
+        launcher = serve.write_launcher(url)
+        self.addCleanup(shutil.rmtree, launcher.parent, ignore_errors=True)
+        self.assertEqual(launcher.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(launcher.parent.stat().st_mode & 0o777, 0o700)
+        content = launcher.read_text(encoding="utf-8")
+        self.assertIn(f'http-equiv="refresh" content="0; url={url}"', content)
+
+    def test_page_reads_the_token_from_the_fragment(self):
+        # Source-level guard: the page must take the token from
+        # location.hash under the same key serve.py puts it, since the
+        # server no longer sends it in the page.
+        source = (REPO_ROOT / "colors" / "lsd-colors.html").read_text(encoding="utf-8")
+        self.assertIn("location.hash", source)
+        self.assertIn(f'"{serve.SAVE_TOKEN_FRAGMENT_KEY}"', source)
+        self.assertNotIn('meta[name="lsd-save-token"]', source)
 
 
 if __name__ == "__main__":
