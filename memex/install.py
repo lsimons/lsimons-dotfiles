@@ -17,6 +17,7 @@ lsimons-skills repository (see `agents/README.md`), not installed by
 `memex setup`, which prompts for a TTY.
 """
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -38,13 +39,20 @@ from helpers import (
 
 TAP = "nicosuave/tap"
 FORMULA = "nicosuave/tap/memex"
-AUR_PACKAGE = "memex"
 # No mise registry entry yet; upstream publishes linux/macos tarballs on
 # its GitHub releases, which mise's github backend installs directly.
+# Used on Arch too: the AUR package named `memex` is not tied to this
+# upstream, and yay would build whatever PKGBUILD holds that name.
 MISE_TOOL = "github:nicosuave/memex"
 
 HERDR_PLUGIN = "nicosuave/memex"
 HERDR_PLUGIN_ID = "nicosuave.memex"
+# The plugin's hooks run in every herdr session, so it is pinned to the
+# commit of a release tag. herdr fetches exactly that commit
+# (`git fetch --depth 1 origin <ref>`) and records it, so `herdr plugin
+# update` keeps to it as well. Renovate bumps tag and commit together.
+# renovate: datasource=github-tags depName=nicosuave/memex currentValue=v0.37.0
+HERDR_PLUGIN_COMMIT = "e364e0899a66941d5657a4cdb333ff723a3099a1"
 
 
 def add_tap():
@@ -63,7 +71,7 @@ def add_tap():
 
 
 def install_memex():
-    """Install the memex CLI (Homebrew tap on macOS, AUR on Arch)."""
+    """Install the memex CLI (Homebrew tap on macOS, mise elsewhere)."""
     if command_exists("memex"):
         success("memex already installed")
         return True
@@ -71,42 +79,56 @@ def install_memex():
     if IS_MACOS and not is_dry_run() and not add_tap():
         return False
 
-    return ensure_package(
-        "memex", brew=FORMULA, aur=AUR_PACKAGE, mise=MISE_TOOL, command="memex"
-    )
+    return ensure_package("memex", brew=FORMULA, mise=MISE_TOOL, command="memex")
 
 
-def herdr_plugin_installed():
-    """Check whether the memex herdr plugin is already registered."""
+def herdr_plugin_commit():
+    """The commit the memex herdr plugin is installed at, or None if absent.
+
+    `herdr plugin list` prints each plugin as
+    `- <id> (<name>) <state> [github:<owner/repo>@<commit>]`.
+    """
     result = run_cmd(["herdr", "plugin", "list"], check=False, capture_output=True)
     if result.returncode != 0:
-        return False
-    return HERDR_PLUGIN_ID in (result.stdout or "")
+        return None
+    pattern = re.compile(
+        rf"^- {re.escape(HERDR_PLUGIN_ID)} .*\[github:{re.escape(HERDR_PLUGIN)}@([0-9a-f]{{40}})\]",
+        re.MULTILINE,
+    )
+    match = pattern.search(result.stdout or "")
+    return match.group(1) if match else None
 
 
 def install_herdr_plugin():
-    """Register memex as a herdr plugin.
+    """Register memex as a herdr plugin at HERDR_PLUGIN_COMMIT.
 
-    `herdr plugin install` re-downloads the release tarball every run, so
-    guard on the plugin list to keep repeat installs cheap.
+    `herdr plugin install` fetches and rebuilds every run, so guard on
+    the installed commit to keep repeat installs cheap. A plugin at any
+    other commit (an older pin, or an unpinned install) is reinstalled
+    at the pin. `--yes` skips herdr's interactive preview, which an
+    installer cannot answer; the reviewed pin stands in for it.
     """
     if not command_exists("herdr"):
         info("herdr not installed; skipping the memex herdr plugin")
         return
 
     if is_dry_run():
-        dry(f"would install herdr plugin {HERDR_PLUGIN} if absent")
+        dry(f"would install herdr plugin {HERDR_PLUGIN} at {HERDR_PLUGIN_COMMIT} unless already there")
         return
 
-    if herdr_plugin_installed():
-        success("memex herdr plugin already installed")
+    installed = herdr_plugin_commit()
+    if installed == HERDR_PLUGIN_COMMIT:
+        success(f"memex herdr plugin already at pinned commit {HERDR_PLUGIN_COMMIT[:12]}")
         return
+    if installed:
+        info(f"Moving the memex herdr plugin from {installed[:12]} to {HERDR_PLUGIN_COMMIT[:12]}...")
 
     result = run_cmd(
-        ["herdr", "plugin", "install", HERDR_PLUGIN, "--yes"], check=False
+        ["herdr", "plugin", "install", HERDR_PLUGIN, "--ref", HERDR_PLUGIN_COMMIT, "--yes"],
+        check=False,
     )
     if result.returncode == 0:
-        success("memex herdr plugin installed")
+        success(f"memex herdr plugin installed at {HERDR_PLUGIN_COMMIT[:12]}")
     else:
         warn("Failed to install the memex herdr plugin")
 
