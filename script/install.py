@@ -36,6 +36,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.request
 from pathlib import Path
 
@@ -90,6 +91,8 @@ from helpers import (
     is_dry_run,
     link_file,
     set_dry_run,
+    verify_fingerprints,
+    verify_sha256,
 )
 
 
@@ -183,6 +186,20 @@ def check_platform():
         sys.exit(0)
 
 
+# Homebrew's own installer, from Homebrew/install. Pinned to a commit and
+# to that file's SHA-256, instead of piping HEAD/install.sh into bash.
+# Renovate bumps the commit; the SHA-256 must then be updated by hand,
+# and until it is, script/verify_pins.py fails CI on the bump PR (it
+# prints the hash it found).
+# renovate: datasource=git-refs depName=Homebrew/install packageName=https://github.com/Homebrew/install currentValue=main
+HOMEBREW_INSTALL_COMMIT = '1ab2a262b99a9ad41ad610719358647902ede66a'
+HOMEBREW_INSTALL_SHA256 = '1a3e980f037257256f665a6dd3a67091d6f760e62459ea73c1bbd2e454c6530b'
+HOMEBREW_INSTALL_URL = (
+    'https://raw.githubusercontent.com/Homebrew/install/'
+    f'{HOMEBREW_INSTALL_COMMIT}/install.sh'
+)
+
+
 def check_homebrew():
     """Check if Homebrew is installed"""
     return shutil.which('brew') is not None
@@ -204,11 +221,21 @@ def install_homebrew():
     info("Installing Homebrew...")
     info("This may take several minutes and will require your password")
 
-    # Homebrew installation command
-    install_cmd = '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"'
+    # Homebrew's install.sh at a pinned commit, checked against its
+    # SHA-256 before it runs (see HOMEBREW_INSTALL_COMMIT).
+    try:
+        script = fetch_url(HOMEBREW_INSTALL_URL)
+    except OSError as exc:
+        error(f"Could not download {HOMEBREW_INSTALL_URL}: {exc}")
+        return False
+    if not verify_sha256(script, HOMEBREW_INSTALL_SHA256, HOMEBREW_INSTALL_URL):
+        return False
 
     try:
-        run_command(install_cmd, shell=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            script_path = Path(tmp) / 'install.sh'
+            script_path.write_bytes(script)
+            run_command(['/bin/bash', str(script_path)])
         success("Homebrew installed successfully")
 
         # Add Homebrew to PATH for this session
@@ -308,16 +335,25 @@ DEBIAN_BOOTSTRAP_PACKAGES = [
 # what puts the rest of the packages within reach of `ensure_package`.
 #
 # `source` is formatted with the dpkg architecture and the keyring path.
-# `extra_files` are (path, url, dearmor) triples written once when absent.
+# `fingerprints` lists every primary key the downloaded key file must hold,
+# exactly, before it is written; each list cites where it was published.
+# `extra_files` are (path, url, check) triples written once when absent;
+# `check` is either ('fingerprints', [...]) for a key, dearmored before it
+# is written, or ('sha256', hex) for any other file.
 # `managed_by` lists files whose presence means the repository is already
 # configured another way (extrepo, the vendor's other documented route),
 # in which case nothing is added so apt does not see the same repo twice.
 APT_KEYRINGS_DIR = Path('/etc/apt/keyrings')
 APT_SOURCES_DIR = Path('/etc/apt/sources.list.d')
+# Signs both 1Password's apt repository and its .debs (debsig).
+OP_CODESIGN_KEY_FINGERPRINTS = ['3FEF9748469ADBE15DA7CA80AC2D62742012EA22']
 APT_REPOS = [
     {
         'name': 'mise',
         'key_url': 'https://mise.jdx.dev/gpg-key.pub',
+        # "mise releases <release@mise.jdx.dev>", as given for verifying
+        # install.sh on https://mise.jdx.dev/installing-mise.html.
+        'fingerprints': ['24853EC9F655CE80B48E6C3A8B81C9D17413A06D'],
         'keyring': APT_KEYRINGS_DIR / 'mise-archive-keyring.gpg',
         'source': (
             'deb [arch={arch} signed-by={keyring}] '
@@ -329,6 +365,12 @@ APT_REPOS = [
     {
         'name': 'GitHub CLI',
         'key_url': 'https://cli.github.com/packages/githubcli-archive-keyring.gpg',
+        # Both keys the keyring holds, as listed at the top of
+        # https://github.com/cli/cli/blob/trunk/docs/install_linux.md.
+        'fingerprints': [
+            '2C6106201985B60E6C7AC87323F3D4EA75716059',
+            '7F38BBB59D064DBCB3D84D725612B36462313325',
+        ],
         'keyring': APT_KEYRINGS_DIR / 'githubcli-archive-keyring.gpg',
         'source': (
             'deb [arch={arch} signed-by={keyring}] '
@@ -339,6 +381,10 @@ APT_REPOS = [
     {
         'name': '1Password',
         'key_url': 'https://downloads.1password.com/linux/keys/1password.asc',
+        # "Code signing for 1Password <codesign@1password.com>", as given
+        # in the Debian/Ubuntu section of
+        # https://support.1password.com/install-linux/.
+        'fingerprints': OP_CODESIGN_KEY_FINGERPRINTS,
         'keyring': APT_KEYRINGS_DIR / '1password-archive-keyring.gpg',
         'source': (
             'deb [arch={arch} signed-by={keyring}] '
@@ -351,12 +397,14 @@ APT_REPOS = [
             (
                 Path('/etc/debsig/policies/AC2D62742012EA22/1password.pol'),
                 'https://downloads.1password.com/linux/debian/debsig/1password.pol',
-                False,
+                # The policy names the key above (id AC2D62742012EA22);
+                # pinned by hash because it has no signature of its own.
+                ('sha256', 'c0c148807d8dc588750a9cc512c7243ed10a9cfd5519a5a6f0a038ad66a19c39'),
             ),
             (
                 Path('/usr/share/debsig/keyrings/AC2D62742012EA22/debsig.gpg'),
                 'https://downloads.1password.com/linux/keys/1password.asc',
-                True,
+                ('fingerprints', OP_CODESIGN_KEY_FINGERPRINTS),
             ),
         ],
     },
@@ -467,6 +515,13 @@ def sudo_write(path, data, mode='0644'):
     run_command(['sudo', 'chmod', mode, str(path)])
 
 
+class UntrustedDownload(Exception):
+    """A key or file failed its fingerprint or SHA-256 check."""
+
+    def __str__(self):
+        return f"{self.args[0]} failed its integrity check (see the error above); nothing written"
+
+
 def ensure_apt_repo(repo, arch):
     """Add one vendor apt repository if it is not already configured.
 
@@ -484,7 +539,10 @@ def ensure_apt_repo(repo, arch):
     keyring = repo['keyring']
     if not keyring.exists():
         info(f"Adding the {repo['name']} apt signing key...")
-        sudo_write(keyring, dearmor(fetch_url(repo['key_url'])))
+        key = fetch_url(repo['key_url'])
+        if not verify_fingerprints(key, repo['fingerprints'], repo['key_url']):
+            raise UntrustedDownload(repo['key_url'])
+        sudo_write(keyring, dearmor(key))
         changed = True
 
     source = repo['source'].format(arch=arch, keyring=keyring) + '\n'
@@ -494,11 +552,17 @@ def ensure_apt_repo(repo, arch):
         sudo_write(sources_list, source.encode())
         changed = True
 
-    for path, url, needs_dearmor in repo.get('extra_files', ()):
+    for path, url, (kind, expected) in repo.get('extra_files', ()):
         if path.exists():
             continue
         data = fetch_url(url)
-        sudo_write(path, dearmor(data) if needs_dearmor else data)
+        if kind == 'fingerprints':
+            if not verify_fingerprints(data, expected, url):
+                raise UntrustedDownload(url)
+            data = dearmor(data)
+        elif not verify_sha256(data, expected, url):
+            raise UntrustedDownload(url)
+        sudo_write(path, data)
         changed = True
 
     if changed:
@@ -539,7 +603,7 @@ def bootstrap_debian():
     for repo in APT_REPOS:
         try:
             changed = ensure_apt_repo(repo, arch) or changed
-        except (OSError, subprocess.CalledProcessError) as exc:
+        except (OSError, subprocess.CalledProcessError, UntrustedDownload) as exc:
             error(f"Failed to configure the {repo['name']} apt repository: {exc}")
             return False
 

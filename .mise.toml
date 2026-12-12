@@ -50,9 +50,13 @@ fi
 GH_TOKEN="$token" zizmor --strict-collection .
 """
 
+[tasks.verify-pins]
+description = "Fetch each download pinned by SHA-256 and check its hash (needs the network)"
+run = "python3 script/verify_pins.py"
+
 [tasks.ci]
-description = "Everything CI runs, in the same order: check, then the workflow audit"
-depends = ["check", "audit"]
+description = "Everything CI runs, in the same order: check, the pinned-download hashes, then the workflow audit"
+depends = ["check", "verify-pins", "audit"]
 
 [tasks.install]
 description = "Run the full dotfiles installer (idempotent). Pass --dry-run to preview."
