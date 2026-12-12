@@ -3,7 +3,7 @@
 
 Usage:
   ./colors/serve.py              # binds to 127.0.0.1:8765, opens browser
-  ./colors/serve.py --no-open    # don't open browser
+  ./colors/serve.py --no-open    # don't open browser; open the printed URL
   PORT=9000 ./colors/serve.py    # custom port
 
 The page POSTs its current HTML to /save whenever an OKLCH value is edited.
@@ -29,15 +29,23 @@ file I/O:
   2. The request's `Content-Type` is exactly `application/json` (the
      type the editor page sends; a `<form>`-based CSRF POST can't set
      an arbitrary Content-Type without triggering a CORS preflight).
-  3. Defense in depth: the request carries the correct `X-LSD-Save-Token`
-     header. This is a random token generated fresh each time the server
-     starts (`secrets.token_hex`) and embedded in the HTML served for
-     GET / and GET /lsd-colors.html as `<meta name="lsd-save-token">`.
-     Nothing outside a page fetched from this running server instance can
-     know the token.
-Any failed check returns a 4xx response and writes nothing. None of this
-is visible to a human using the served editor page — the page reads the
-token from its own DOM and sends it automatically.
+  3. The request carries the correct `X-LSD-Save-Token` header. This is
+     a random token generated fresh each time the server starts
+     (`secrets.token_hex`). It is never sent over HTTP: the server hands
+     it only to the user who started it, in the URL fragment
+     (`#save-token=...`, which browsers never send to a server) of the
+     editor URL printed to the terminal and opened in the browser. The
+     page reads it from `location.hash`.
+Checks 1 and 2 stop browsers, but a raw client can forge both headers.
+Check 3 is what stops another local user on a shared machine, who can
+reach 127.0.0.1 too: they can fetch the page, but not the token.
+
+The browser is opened through a launcher file in a private (0700)
+temporary directory rather than by passing the URL to `open`/`xdg-open`
+directly, because a process's arguments are visible to other users
+(`ps`). The launcher redirects to the editor URL with the token.
+
+Any failed check returns a 4xx response and writes nothing.
 """
 
 from __future__ import annotations
@@ -49,9 +57,12 @@ import math
 import os
 import re
 import secrets
+import shutil
 import sys
+import tempfile
 import uuid
 import webbrowser
+from html import escape as html_escape
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -271,7 +282,33 @@ def regenerate_outputs(html: str) -> None:
 
 REQUIRED_SAVE_CONTENT_TYPE = "application/json"
 SAVE_TOKEN_HEADER = "X-LSD-Save-Token"
-SAVE_TOKEN_META_NAME = "lsd-save-token"
+SAVE_TOKEN_FRAGMENT_KEY = "save-token"
+
+
+def editor_url(port: int, token: str) -> str:
+    """The editor URL carrying the save token in its fragment."""
+    return f"http://127.0.0.1:{port}/#{SAVE_TOKEN_FRAGMENT_KEY}={token}"
+
+
+def write_launcher(url: str) -> Path:
+    """Write an owner-only HTML file that redirects the browser to `url`.
+
+    Opening this file instead of `url` keeps the token out of the
+    arguments of `open`/`xdg-open`/the browser, which other local users
+    can list. Returns the file; the caller removes its directory.
+    """
+    launcher_dir = Path(tempfile.mkdtemp(prefix="lsd-colors-"))  # mode 0700
+    launcher = launcher_dir / "open-editor.html"
+    escaped = html_escape(url, quote=True)
+    content = (
+        "<!doctype html>\n"
+        f'<meta http-equiv="refresh" content="0; url={escaped}">\n'
+        f'<a href="{escaped}">Open the LSD colors editor</a>\n'
+    )
+    fd = os.open(launcher, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(content)
+    return launcher
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -300,29 +337,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def _serve_editor_page(self):
-        """Serve lsd-colors.html with the per-process save token injected.
+        """Serve lsd-colors.html as-is, also at /.
 
-        Injecting a <meta> tag (rather than serving the static file
-        verbatim, as SimpleHTTPRequestHandler would) is what lets the page
-        learn the current save token without a separate request.
+        Deliberately without the save token: anyone who can reach
+        127.0.0.1 can GET this page, including other local users. The
+        token reaches the owner's browser only in the URL fragment (see
+        the module docstring).
         """
         try:
-            html = TARGET_HTML.read_text(encoding="utf-8")
+            body = TARGET_HTML.read_bytes()
         except OSError as e:
             self.send_error(404, str(e))
             return
-        # Fail loudly rather than silently serving the page without a
-        # token: a silent no-op here would make autosave fail with a
-        # confusing 403 on every save instead of an obvious error up
-        # front.
-        if "<head>" not in html:
-            self.send_error(
-                500, f"{TARGET_HTML.name} has no literal '<head>' tag to inject into"
-            )
-            return
-        meta_tag = f'<meta name="{SAVE_TOKEN_META_NAME}" content="{self.save_token}">'
-        html = html.replace("<head>", "<head>" + meta_tag, 1)
-        body = html.encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -408,18 +434,24 @@ def main():
     Handler.expected_origin = f"http://127.0.0.1:{args.port}"
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
-    url = f"http://127.0.0.1:{args.port}/"
+    url = editor_url(args.port, Handler.save_token)
     print(f"editing  {TARGET_HTML}")
     print(f"summary  {TARGET_MD}")
     print(f"json     {TARGET_JSON}")
+    # The token is the part after '#'; without it the page can't save.
     print(f"serving  {url}  (Ctrl-C to stop)")
+    launcher = None
     if not args.no_open:
-        webbrowser.open(url)
+        launcher = write_launcher(url)
+        webbrowser.open(launcher.as_uri())
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nstopped.")
         return 0
+    finally:
+        if launcher is not None:
+            shutil.rmtree(launcher.parent, ignore_errors=True)
 
 
 if __name__ == "__main__":

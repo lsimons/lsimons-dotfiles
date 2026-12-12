@@ -1131,28 +1131,34 @@
             const status = document.getElementById("status");
             const isServerMode =
                 location.protocol === "http:" || location.protocol === "https:";
-            // Per-process secret injected by serve.py into GET responses
-            // (see colors/serve.py's docstring) — proves the save request
-            // came from a page this server actually served, not another
-            // tab. Absent when opened directly from disk (isServerMode
+            // Per-process secret that serve.py puts in the fragment of the
+            // URL it prints and opens (#save-token=...; see
+            // colors/serve.py's docstring). The server never sends it over
+            // HTTP, so other local users who can reach 127.0.0.1 can't
+            // learn it. Absent when opened directly from disk (isServerMode
             // false), in which case autosave never fires anyway.
-            const saveTokenMeta = document.querySelector(
-                'meta[name="lsd-save-token"]',
-            );
-            const saveToken = saveTokenMeta
-                ? saveTokenMeta.getAttribute("content")
-                : "";
+            const saveToken =
+                new URLSearchParams(location.hash.slice(1)).get(
+                    "save-token",
+                ) || "";
             function setStatus(cls, text) {
                 status.className = cls;
                 status.textContent = text;
             }
-            if (isServerMode) setStatus("saved", "connected — autosave on");
+            if (isServerMode && saveToken) {
+                setStatus("saved", "connected — autosave on");
+            } else if (isServerMode) {
+                setStatus(
+                    "error",
+                    "no save token — open the URL serve.py printed",
+                );
+            }
 
             let saveTimer = null;
             let saving = false;
             let pending = false;
             function scheduleSave() {
-                if (!isServerMode) return;
+                if (!isServerMode || !saveToken) return;
                 if (saveTimer) clearTimeout(saveTimer);
                 saveTimer = setTimeout(doSave, 600);
             }
@@ -1176,7 +1182,7 @@
                 });
                 clone
                     .querySelectorAll(
-                        'thead, .swatch-cell, .hex, .rgb, .contrast, meta[name="lsd-save-token"]',
+                        "thead, .swatch-cell, .hex, .rgb, .contrast",
                     )
                     .forEach((el) => el.remove());
                 // Reset the in-memory status pill so it doesn't bake into the saved file.
