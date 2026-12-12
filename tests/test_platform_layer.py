@@ -330,6 +330,7 @@ class AptRepositoryBootstrapTests(unittest.TestCase):
         return {
             'name': 'mise',
             'key_url': 'https://example.invalid/key.pub',
+            'fingerprints': ['A' * 40],
             'keyring': root / 'keyrings' / 'mise.gpg',
             'source': 'deb [arch={arch} signed-by={keyring}] https://example.invalid/deb stable main',
             'list': root / 'sources.list.d' / 'mise.list',
@@ -342,7 +343,9 @@ class AptRepositoryBootstrapTests(unittest.TestCase):
     def test_first_run_writes_key_and_source_and_second_run_is_a_noop(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
             installer, "fetch_url", return_value=b"binary-key"
-        ) as fetch, mock.patch.object(installer, "sudo_write", side_effect=self._write):
+        ) as fetch, mock.patch.object(
+            installer, "sudo_write", side_effect=self._write
+        ), mock.patch.object(helpers, "openpgp_fingerprints", return_value=["A" * 40]):
             repo = self._repo(Path(tmp))
             self.assertTrue(installer.ensure_apt_repo(repo, "amd64"))
             self.assertEqual(repo['keyring'].read_bytes(), b"binary-key")
@@ -377,6 +380,57 @@ class AptRepositoryBootstrapTests(unittest.TestCase):
             self.assertFalse(installer.ensure_apt_repo(repo, "amd64"))
         fetch.assert_not_called()
         write.assert_not_called()
+
+    def test_a_key_with_another_fingerprint_is_never_written(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
+            installer, "fetch_url", return_value=b"attacker-key"
+        ), mock.patch.object(installer, "sudo_write") as write, mock.patch.object(
+            helpers, "openpgp_fingerprints", return_value=["B" * 40]
+        ):
+            repo = self._repo(Path(tmp))
+            with self.assertRaises(installer.UntrustedDownload):
+                installer.ensure_apt_repo(repo, "amd64")
+        write.assert_not_called()
+
+    def test_a_key_file_with_an_extra_key_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
+            installer, "fetch_url", return_value=b"two-keys"
+        ), mock.patch.object(installer, "sudo_write") as write, mock.patch.object(
+            helpers, "openpgp_fingerprints", return_value=["A" * 40, "B" * 40]
+        ):
+            repo = self._repo(Path(tmp))
+            with self.assertRaises(installer.UntrustedDownload):
+                installer.ensure_apt_repo(repo, "amd64")
+        write.assert_not_called()
+
+    def test_extra_files_are_checked_by_hash_or_fingerprint(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
+            installer, "sudo_write", side_effect=self._write
+        ), mock.patch.object(helpers, "openpgp_fingerprints", return_value=["A" * 40]):
+            root = Path(tmp)
+            repo = self._repo(root)
+            self._write(repo['keyring'], b"binary-key")
+            policy = root / "policy.pol"
+            repo['extra_files'] = [
+                (policy, "https://example.invalid/policy.pol", ("sha256", helpers.sha256_hex(b"policy"))),
+            ]
+            with mock.patch.object(
+                installer, "fetch_url", return_value=b"tampered"
+            ), self.assertRaises(installer.UntrustedDownload):
+                installer.ensure_apt_repo(repo, "amd64")
+            self.assertFalse(policy.exists())
+            with mock.patch.object(installer, "fetch_url", return_value=b"policy"):
+                self.assertTrue(installer.ensure_apt_repo(repo, "amd64"))
+            self.assertEqual(policy.read_bytes(), b"policy")
+
+    def test_every_vendor_repo_pins_its_keys(self):
+        for repo in installer.APT_REPOS:
+            self.assertTrue(repo['fingerprints'], repo['name'])
+            for fingerprint in repo['fingerprints']:
+                self.assertRegex(fingerprint, r"^[0-9A-F]{40}$")
+            for _path, _url, (kind, expected) in repo.get('extra_files', ()):
+                self.assertIn(kind, ("sha256", "fingerprints"))
+                self.assertTrue(expected)
 
     def test_downloads_identify_themselves(self):
         """mise.jdx.dev returns 403 to Python's default user agent."""
