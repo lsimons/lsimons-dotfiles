@@ -1,4 +1,7 @@
-prefix_rule(pattern = ["./script/check.py"], decision = "allow")
-prefix_rule(pattern = ["python3", "script/check.py"], decision = "allow")
-prefix_rule(pattern = ["mise", "run", ["check", "ci-watch"]], decision = "allow")
-prefix_rule(pattern = ["python3", "agents/sync-repo-config.py"], decision = "allow")
+# No outside-sandbox allow rules for this repository. script/check.py,
+# `mise run check|ci-watch` and agents/sync-repo-config.py all execute
+# files the sandboxed agent can edit (tests/, .mise.toml, the scripts
+# themselves), so allowing them here would turn a sandboxed write into
+# unsandboxed code execution. They run inside the workspace-write
+# sandbox without a prompt; ask for escalation if one really needs the
+# host. See docs/AGENT_SANDBOX_TRUST_MODEL.md.

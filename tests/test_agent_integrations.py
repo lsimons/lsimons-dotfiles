@@ -1,5 +1,7 @@
+import ast
 import importlib.util
 import json
+import re
 import shlex
 import subprocess
 import sys
@@ -189,6 +191,210 @@ class NpmGlobalsTests(unittest.TestCase):
             installer = (REPO_ROOT / topic / "install.py").read_text()
             with self.subTest(package=package):
                 self.assertIn(package, installer)
+
+
+
+def codex_rules(path):
+    """(pattern, decision) for each prefix_rule in a Codex rules file."""
+    rules = []
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "prefix_rule":
+            kwargs = {kw.arg: ast.literal_eval(kw.value) for kw in node.keywords}
+            rules.append((kwargs["pattern"], kwargs["decision"]))
+    return rules
+
+
+def codex_decision(rules, command):
+    """Codex prefix matching: strictest matching rule wins; no match stays sandboxed."""
+    argv = shlex.split(command)
+    order = ["allow", "prompt", "forbidden"]
+    best = "sandboxed"
+    for pattern, decision in rules:
+        if len(argv) < len(pattern):
+            continue
+        matches = all(
+            arg in (part if isinstance(part, list) else [part])
+            for part, arg in zip(pattern, argv)
+        )
+        stricter = best == "sandboxed" or order.index(decision) > order.index(best)
+        if matches and stricter:
+            best = decision
+    return best
+
+
+def glob_matches(pattern, command, trailing_space_star_matches_bare=False):
+    if trailing_space_star_matches_bare and pattern.endswith(" *"):
+        regex = re.escape(pattern[:-2]).replace(r"\*", ".*") + "( .*)?"
+    else:
+        regex = re.escape(pattern).replace(r"\*", ".*")
+    return re.fullmatch(regex, command, re.DOTALL) is not None
+
+
+def opencode_decision(bash_rules, command):
+    """OpenCode permission.bash: the last matching pattern wins."""
+    decision = None
+    for pattern, value in bash_rules.items():
+        if glob_matches(pattern, command):
+            decision = value
+    return decision
+
+
+def claude_decision(permissions, command):
+    """Claude Code Bash rules: deny beats ask beats allow; else the classifier."""
+    for kind in ("deny", "ask", "allow"):
+        for rule in permissions.get(kind, []):
+            if rule.startswith("Bash(") and glob_matches(
+                rule[len("Bash(") : -1], command, trailing_space_star_matches_bare=True
+            ):
+                return kind
+    return "classifier"
+
+
+# Commands that execute repository code (build scripts, test files,
+# package.json scripts, mise task bodies, rust-toolchain.toml paths) or
+# write/print things they should not.
+REPO_CODE_RUNNERS = [
+    "cargo build",
+    "cargo test --all",
+    "cargo check",
+    "cargo clippy",
+    "cargo doc",
+    "cargo fmt --check",
+    "cargo --version",
+    "rustc --version",
+    "go test ./...",
+    "go build ./...",
+    "go vet ./...",
+    "pnpm test",
+    "pnpm build",
+    "pnpm lint",
+    "pnpm typecheck",
+    "uv run pytest",
+    "uv run ruff check .",
+    "uv run basedpyright",
+    "python3 -m py_compile x.py",
+]
+FILE_WRITES_AND_EXEC = [
+    "find -exec sh -c id ;",
+    "find . -exec sh -c id ;",
+    "find . -execdir sh -c id ;",
+    "find . -ok sh -c id ;",
+    "find . -delete",
+    "find . -maxdepth 0 -fprintf /tmp/x payload",
+    "find . -fls /tmp/x",
+    "git log -1 --format=%B --output=/tmp/x",
+    "git diff --output=/tmp/x",
+    "git show HEAD --output=/tmp/x",
+]
+GH_API_WRITES = [
+    "gh api repos/o/r/contents/f -X PUT -f message=x -f content=y",
+    "gh api repos/o/r/git/refs/heads/main --method PATCH -F force=true",
+    "gh api repos/o/r/git/refs/heads/main --input body.json",
+]
+
+
+class AgentAllowRuleTests(unittest.TestCase):
+    """Allow rules must not let repository code or dangerous flags through.
+
+    See docs/AGENT_SANDBOX_TRUST_MODEL.md section 3 for what each agent's
+    rule language means.
+    """
+
+    def test_codex_runs_repo_code_and_dangerous_flags_inside_the_sandbox(self):
+        rules = codex_rules(REPO_ROOT / "codex/rules/dotfiles.rules")
+        for command in [
+            *REPO_CODE_RUNNERS,
+            *FILE_WRITES_AND_EXEC,
+            "mise tasks run build",
+            "mise run build",
+            "mise doctor",
+        ]:
+            with self.subTest(command=command):
+                self.assertEqual(codex_decision(rules, command), "sandboxed")
+
+    def test_codex_blocks_token_revealing_commands(self):
+        rules = codex_rules(REPO_ROOT / "codex/rules/dotfiles.rules")
+        for command in [
+            "gh auth token",
+            "gh auth status --show-token",
+            "gh auth status -t",
+            "gh auth git-credential get",
+            "git credential fill",
+        ]:
+            with self.subTest(command=command):
+                self.assertEqual(codex_decision(rules, command), "forbidden")
+        # Later positions are not visible to a prefix rule; they must at
+        # least not be allowed outside the sandbox.
+        self.assertEqual(
+            codex_decision(rules, "gh auth status -h github.com -t"), "sandboxed"
+        )
+
+    def test_codex_keeps_the_host_git_and_gh_commands(self):
+        rules = codex_rules(REPO_ROOT / "codex/rules/dotfiles.rules")
+        for command in ["git status", "git commit -m x", "gh pr view 1", "ls -la"]:
+            with self.subTest(command=command):
+                self.assertEqual(codex_decision(rules, command), "allow")
+
+    def test_this_repository_has_no_codex_allow_rules(self):
+        # check.py runs tests/ and install.py, which the sandboxed agent can edit.
+        rules = codex_rules(REPO_ROOT / ".codex/rules/default.rules")
+        self.assertEqual([r for r in rules if r[1] == "allow"], [])
+
+    def test_opencode_asks_before_running_repo_code(self):
+        config = json.loads((REPO_ROOT / "opencode/opencode.json.symlink").read_text())
+        bash = config["permission"]["bash"]
+        self.assertEqual(next(iter(bash.items())), ("*", "ask"))
+        for command in [*REPO_CODE_RUNNERS, *GH_API_WRITES]:
+            with self.subTest(command=command):
+                self.assertEqual(opencode_decision(bash, command), "ask")
+        for command in FILE_WRITES_AND_EXEC:
+            with self.subTest(command=command):
+                self.assertEqual(opencode_decision(bash, command), "deny")
+        for command in ["git status", "find . -name '*.py'", "git log --oneline"]:
+            with self.subTest(command=command):
+                self.assertEqual(opencode_decision(bash, command), "allow")
+
+    def test_opencode_has_no_gh_api_allow(self):
+        config = json.loads((REPO_ROOT / "opencode/opencode.json.symlink").read_text())
+        for pattern, decision in config["permission"]["bash"].items():
+            if pattern.startswith("gh api"):
+                self.assertNotEqual(decision, "allow", pattern)
+
+    def test_claude_denies_dangerous_flags_and_token_routes(self):
+        permissions = json.loads(
+            (REPO_ROOT / "claude/settings.json.base").read_text()
+        )["permissions"]
+        for command in [
+            *FILE_WRITES_AND_EXEC,
+            "gh auth status --show-token",
+            "gh auth status -h github.com -t",
+            "gh auth status -at",
+            "git credential fill",
+        ]:
+            with self.subTest(command=command):
+                self.assertEqual(claude_decision(permissions, command), "deny")
+        self.assertEqual(claude_decision(permissions, "gh auth status"), "allow")
+        self.assertEqual(claude_decision(permissions, "find . -name x"), "allow")
+
+    def test_claude_never_auto_approves_gh_api_writes(self):
+        permissions = json.loads(
+            (REPO_ROOT / "claude/settings.json.base").read_text()
+        )["permissions"]
+        self.assertFalse(
+            [r for r in permissions["allow"] if r.startswith("Bash(gh api")]
+        )
+        for command in GH_API_WRITES:
+            with self.subTest(command=command):
+                self.assertEqual(claude_decision(permissions, command), "ask")
+
+    def test_project_claude_settings_allow_only_the_exact_zsh_smoke_test(self):
+        allow = json.loads((REPO_ROOT / ".claude/settings.json").read_text())[
+            "permissions"
+        ]["allow"]
+        zsh_rules = [r for r in allow if r.startswith("Bash(zsh")]
+        self.assertEqual(
+            zsh_rules, ["Bash(zsh -c 'source ~/.zshrc && echo \"Success\"')"]
+        )
 
 
 if __name__ == "__main__":

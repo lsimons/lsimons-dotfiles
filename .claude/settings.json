@@ -11,7 +11,7 @@
       "Bash(mise run ci-watch *)",
       "Bash(python3 agents/sync-repo-config.py)",
       "Bash(python3 agents/sync-repo-config.py *)",
-      "Bash(zsh -c 'source ~/.zshrc*)"
+      "Bash(zsh -c 'source ~/.zshrc && echo \"Success\"')"
     ]
   }
 }

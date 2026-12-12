@@ -4,6 +4,14 @@
 # reference come from the current machine's config (machines/*.json,
 # "providers.litellm") — see provider_credential.py. There is no
 # fallback: a machine with no such config fails closed.
+#
+# Known exposure: opencode has no sandbox and no environment filter for
+# its bash tool, so every command it runs inherits LITELLM_API_KEY.
+# Narrowing that does not buy much: those commands already run as you,
+# unsandboxed, and could read the key from opencode's own process or a
+# {file:...} the config would point at. The control is upstream of the
+# key: commands that run repository code ask first (opencode.json). See
+# docs/AGENT_SANDBOX_TRUST_MODEL.md.
 opencode() {
   local cred_output
   cred_output=$(python3 "$HOME/.dotfiles/script/provider_credential.py" litellm) || return 1

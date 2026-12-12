@@ -79,3 +79,51 @@ turning the allowlist into an ongoing chore. Revisit if agent tooling
 ever runs against untrusted/third-party input at scale, or if a
 sandbox-escape-via-socket incident (here or elsewhere) makes the
 generic grant look too risky to keep.
+
+## 3. Allow rules: what runs without a prompt, and where
+
+Each agent's allow rules mean something different, so the same command
+list cannot be copied between them:
+
+| Agent | File | Rule language | What `allow` means |
+| --- | --- | --- | --- |
+| Claude Code | `claude/settings.json.base` | `Bash(...)` globs; deny > ask > allow | No prompt; runs in the sandbox, and an allowlisted command that fails there is retried unsandboxed with no prompt (see `claude/sandbox-tls-gotcha.md`) |
+| Codex | `codex/rules/dotfiles.rules` | `prefix_rule` on argv, any trailing args; strictest match wins | No prompt **and outside the sandbox** |
+| OpenCode | `opencode/opencode.json.symlink` | `permission.bash` globs; last match wins | No prompt; OpenCode has no sandbox at all |
+
+Rules that follow from that:
+
+- **Nothing that executes repository code runs outside a sandbox
+  without a prompt.** Build, test, lint and task runners (`cargo`,
+  `go test/build/vet`, `pnpm`, `uv run`, `mise tasks`, `python3 -m`)
+  have no Codex allow rule, so they run inside the workspace-write
+  sandbox (still no prompt); OpenCode asks for them. `cargo` and `rustc`
+  count too: `rust-toolchain.toml` can point rustup at a toolchain inside
+  the repository. This repository's own `.codex/rules/default.rules` is
+  empty for the same reason: `script/check.py` runs `tests/`, and the
+  sandboxed agent can edit both. Claude keeps its runner allows: its
+  unsandboxed retry is an accepted risk (threat model N3).
+- **A glob or prefix cannot say "without this flag".** Where a command
+  has a dangerous flag, the rule is removed (Codex: `find`, `git
+  log/diff/show` for `--output=<file>`, `gh auth status` for
+  `--show-token`) or paired with a deny (Claude and OpenCode: `find
+  -exec/-ok/-delete/-fprint*/-fls`, `git log/diff/show --output`, Claude:
+  `gh auth status -t`, `git credential`). Codex's forbidden rules for
+  token flags only see them in one argv position; the sandbox is the
+  backstop for the rest.
+- **No `gh api` allow rules.** A path glob such as
+  `gh api repos/*/contents/*` also matches `-X PUT`, `-f`, `--input` and
+  a `?…` suffix that routes to another endpoint, so "read-only" could not
+  be expressed. Claude sends `gh api` to the classifier and asks for any
+  call with a method, field or input flag; OpenCode asks.
+
+Known residuals:
+
+- Codex allows `git commit` outside the sandbox, and commit hooks run.
+  This relies on Codex keeping `.git/` read-only in the sandbox, so the
+  agent cannot set `core.hooksPath` itself; a repository whose hooks
+  path already points at tracked files (husky, lefthook) still runs
+  workspace-editable hooks unsandboxed on commit.
+- OpenCode exports `LITELLM_API_KEY` to every command it runs (see
+  `opencode/rc.sh`). With no sandbox, those commands could reach the key
+  anyway; the control is that repository code asks first.
