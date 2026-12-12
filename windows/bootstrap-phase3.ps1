@@ -70,6 +70,17 @@ $tools = @(
   # azure-cli: requires Visual C++ build tools, fails on ARM64
 )
 
+# The same 7-day release-age gate mise/install.py sets on macOS and Linux,
+# so a tool spec like python@latest never resolves to a release published
+# in the last week. Written to the global config, before any `mise use`.
+Invoke-Step "mise settings set minimum_release_age 7d" {
+  mise settings set minimum_release_age 7d
+  if ($LASTEXITCODE -ne 0) {
+    throw "mise settings set minimum_release_age failed with exit code $LASTEXITCODE"
+  }
+  Write-Ok "mise minimum_release_age is 7d"
+}
+
 foreach ($tool in $tools) {
   Invoke-Step "mise use -g $tool" {
     mise use --global $tool

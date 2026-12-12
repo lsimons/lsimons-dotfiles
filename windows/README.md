@@ -195,11 +195,29 @@ docs: [installation](https://www.superlogical.com/rex/docs/windows/installation.
 
 1. Install the server (admin pwsh). It lands in `%ProgramFiles%\Rex Server`
    and on the system PATH, but nothing starts yet. Open a new terminal after.
-   On ARM64 there is `rex-windows-arm64.msi`; the docs also offer WinGet.
+   The docs also offer WinGet.
+
+   The MSI is not Authenticode-signed yet (the upstream docs say so), so
+   there is no signer to check. Install a pinned build instead of
+   `stable/latest`, and only once its SHA-256 matches the one recorded
+   here; the snippet stops before `msiexec` otherwise. The pinned build is
+   `stable/fd6318a2a8b1aeb29f554dc25d55aaaa8febbdb0`, the build
+   `stable/latest` redirected to on 2026-12-12. To move to a newer one,
+   take the build path from the `Location` of
+   `curl -sI https://blob.superlogical.com/download/rex/stable/latest/rex-windows-amd64.msi`,
+   download both MSIs and record their hashes here.
 
    ```powershell
-   $msi = "$env:TEMP\rex-windows-amd64.msi"
-   Invoke-WebRequest https://blob.superlogical.com/download/rex/stable/latest/rex-windows-amd64.msi -OutFile $msi
+   $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd64' }
+   $expected = @{
+     amd64 = 'df911ac7d8438b6e5a10acfeb6f3a6229d8df5b887229c4cc6f329d996cb5a8b'
+     arm64 = 'd8b35312eaacbdaef22020ce91b02e204af7556fd5908e05909628187d1675c4'
+   }[$arch]
+   $msi = "$env:TEMP\rex-windows-$arch.msi"
+   Invoke-WebRequest "https://blob.superlogical.com/download/rex/stable/fd6318a2a8b1aeb29f554dc25d55aaaa8febbdb0/rex-windows-$arch.msi" -OutFile $msi
+   $actual = (Get-FileHash $msi -Algorithm SHA256).Hash.ToLowerInvariant()
+   if ($actual -ne $expected) { Remove-Item $msi; throw "Rex MSI SHA-256 mismatch: got $actual, expected $expected" }
+   (Get-AuthenticodeSignature $msi).Status   # NotSigned today; once Rex is signed, expect Valid
    msiexec /i $msi /qn
    ```
 
