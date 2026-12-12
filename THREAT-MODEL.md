@@ -137,8 +137,14 @@ Deployment facts:
   - I7 `~/.ssh` is 0700; generated SSH configs are 0600; the AI askpass helper is 0700.
     Enforced: `ssh/install.py` `main`, `write_agent_ssh_config`, `write_ai_ssh_config`, `write_ai_askpass`.
   - I8 sshd password, keyboard-interactive and root logins are disabled, but only once an authorized key
-    exists; `authorized_keys` is 0600 and keeps hand-added keys. Enforced: `sshd/install.py` `HARDENING`,
-    `harden`, `install_authorized_keys`; port 22 in ufw limited by `ufw_allow(..., from_cidr=...)`.
+    exists; the snippet is in place and `sshd -T` confirms it before the server is left running, else
+    the server is stopped. `authorized_keys` is 0600; its marked block holds exactly the config's
+    `auth: true` keys, and lines outside it are kept unless they hold a key the config lists. Turning
+    `remoteAccess.sshd`/`wayvnc` off or narrowing `allowFrom` stops the units and deletes the topic's
+    older ufw rules. Enforced: `sshd/install.py` `HARDENING`, `configure_linux`, `verify_hardening`,
+    `render_authorized_keys`, `teardown`; `wayvnc/install.py` `teardown`; `script/helpers.py`
+    `ufw_remove_stale`; port 22 in ufw limited by `ufw_allow(..., from_cidr=...)`, 5900 by
+    `ufw_allow(..., interface="tailscale0")`.
   - I9 The WSL 1Password agent bridge socket is mode 0600 in a 0700 directory.
     Enforced: `1password/install.py` `render_bridge_script`.
   - I10 The 1Password SSH agent config lists only keys marked `auth: true` for this machine.

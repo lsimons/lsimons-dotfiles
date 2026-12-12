@@ -15,7 +15,10 @@ Reaching the server over Tailscale is remote shell access, so like the
 other hosts it is opt-in per machine, through `remoteAccess.rex` in
 `machines/<hostname>.json`. On an enabled machine a drop-in for
 rex.service adds `--tailscale --tailscale-hostname <host>-rex`; on any
-other machine a stale drop-in is removed.
+other machine a stale drop-in is removed. With `--tailscale` alone, Rex
+admits only the tailnet node's owner, not every tailnet member; that
+takes `--tailscale-allow-tailnet-members`, which is deliberately not
+passed.
 
 A package upgrade or drop-in change never restarts rex.service here: a
 restart ends every Rex session, possibly the one running this installer.

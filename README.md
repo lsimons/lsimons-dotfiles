@@ -517,6 +517,16 @@ since each one lets another machine in:
 - `sshd` runs the `sshd/` topic: OpenSSH server enabled, `authorized_keys`
   generated from this machine's `ssh.keys` entries with `auth: true`,
   and password/root login disabled once at least one key is present.
+  The config's keys live in a `# BEGIN lsimons-dotfiles` ... `# END
+  lsimons-dotfiles` block that every run rewrites, so removing a key or
+  setting `auth: false` revokes it; other lines are kept, except a copy
+  of a key the config lists. The keys-only snippet is written before the
+  server starts, and the server is stopped if `sshd -T` does not show it
+  in effect (for example a `sshd_config` without the `Include` of
+  `sshd_config.d`). Port 22 in ufw follows `allowFrom`: older rules this
+  topic added (comment `ssh`) are deleted. Turning `sshd` off again
+  stops and disables the server, deletes those rules and empties the
+  block.
   On macOS it does the `authorized_keys` and password/root login parts
   (the same `/etc/ssh/sshd_config.d/10-lsimons-dotfiles.conf` snippet)
   and nothing else: turning the server on or off is Remote Login in
@@ -531,8 +541,10 @@ since each one lets another machine in:
   so a Rex terminal always uses the machine's own agent.
 - `wayvnc` runs the `wayvnc/` topic: wayvnc as a systemd user unit that
   starts with the Hyprland session and listens on this machine's
-  Tailscale IPv4 address only, plus 5900/tcp in ufw for the tailnet range
-  (`100.64.0.0/10`). Connecting requires logging in as the desktop user
+  Tailscale IPv4 address only (it refuses to start without one), plus
+  5900/tcp in ufw for the tailnet range (`100.64.0.0/10`) arriving on
+  `tailscale0`. Turning `wayvnc` off again stops and removes the unit
+  and deletes the rule. Connecting requires logging in as the desktop user
   with the system password (PAM). Three consecutive failures lock VNC
   logins for 10 minutes; the tally lives in
   `~/.local/state/wayvnc/faillock`, separate from the local login's, so

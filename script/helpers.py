@@ -695,28 +695,197 @@ def systemctl_enable(unit, user=False):
     return True
 
 
-def ufw_allow(port, proto, comment, from_cidr=None):
-    """Open `port`/`proto` in ufw, optionally only from `from_cidr`.
+def systemctl_disable(unit, user=False):
+    """`systemctl disable --now <unit>`, as the user or via sudo. Respects dry-run.
+
+    The counterpart of systemctl_enable(), for turning a service off
+    again when its machine-config flag goes. Returns True on success.
+    """
+    cmd = ["systemctl", "--user"] if user else ["sudo", "systemctl"]
+    cmd += ["disable", "--now", unit]
+    result = run_cmd(cmd, check=False, capture_output=True)
+    if result.returncode != 0:
+        error(f"{' '.join(cmd)} failed: {(result.stderr or '').strip()}")
+        return False
+    success(f"{unit} stopped and disabled")
+    return True
+
+
+def ufw_rule_args(port, proto, comment, from_cidr=None, interface=None):
+    """The `ufw allow ...` arguments for one rule, without `sudo ufw`.
+
+    Always the full syntax with an explicit `to any`: ufw rejects a bare
+    `port` with "Need 'to' or 'from' clause". `interface` binds the rule
+    to traffic coming in on that interface (`in on tailscale0`).
+    """
+    args = ["allow"]
+    if interface:
+        args += ["in", "on", interface]
+    if from_cidr:
+        args += ["from", from_cidr]
+    args += ["to", "any", "port", str(port), "proto", proto, "comment", comment]
+    return args
+
+
+def parse_ufw_rule(line):
+    """Parse one `ufw show added` line into a dict, or None if it is not a rule.
+
+    Handles the simple form (`ufw allow 22/tcp comment 'ssh'`) and the
+    full form (`ufw allow in on tailscale0 from 100.64.0.0/10 to any
+    port 5900 proto tcp comment 'wayvnc'`). `args` is the rule as ufw
+    printed it, minus the leading `ufw` and the comment, ready for
+    `ufw delete`, which matches rules without looking at comments.
+    """
+    try:
+        tokens = shlex.split(line)
+    except ValueError:
+        return None
+    if tokens and tokens[0] == "ufw":
+        tokens = tokens[1:]
+    if not tokens or tokens[0] not in ("allow", "deny", "reject", "limit"):
+        return None
+    comment = None
+    if "comment" in tokens:
+        index = tokens.index("comment")
+        comment = " ".join(tokens[index + 1:]) or None
+        tokens = tokens[:index]
+    rule = {
+        "action": tokens[0],
+        "direction": "in",
+        "interface": None,
+        "from": "any",
+        "to": "any",
+        "port": None,
+        "proto": None,
+        "comment": comment,
+        "args": tokens,
+    }
+    rest = tokens[1:]
+    if len(rest) == 1:
+        port, _, proto = rest[0].partition("/")
+        rule["port"] = port
+        rule["proto"] = proto or None
+        return rule
+    clause = None
+    i = 0
+    while i < len(rest):
+        word = rest[i]
+        value = rest[i + 1] if i + 1 < len(rest) else None
+        if word in ("in", "out"):
+            rule["direction"] = word
+            i += 1
+            continue
+        if word == "on":
+            rule["interface"] = value
+        elif word in ("from", "to"):
+            rule[word] = value
+            clause = word
+        elif word == "port":
+            # A port after `from` is the source port; only the
+            # destination port identifies the service.
+            if clause == "to":
+                rule["port"] = value
+        elif word == "proto":
+            rule["proto"] = value
+        else:
+            return None
+        i += 2
+    return rule
+
+
+def stale_ufw_rules(show_added, port, proto, comment, from_cidr=None, interface=None, wanted=True):
+    """The rules in `show_added` that a topic owns but no longer wants.
+
+    A rule is the topic's when it allows `port`/`proto` with exactly
+    `comment`; rules with any other comment, including hand-made ones
+    for the same port, are never touched. With `wanted`, the one rule
+    matching `from_cidr` and `interface` is kept and every other owned
+    rule is stale (a narrowed allowFrom, a rule from before the
+    interface binding). Without it, every owned rule is stale.
+    Returns the parsed rules, without duplicates.
+    """
+    stale = []
+    for line in show_added.splitlines():
+        rule = parse_ufw_rule(line)
+        if rule is None:
+            continue
+        owned = (
+            rule["action"] == "allow"
+            and rule["port"] == str(port)
+            and rule["proto"] == proto
+            and rule["comment"] == comment
+        )
+        if not owned:
+            continue
+        current = (
+            rule["direction"] == "in"
+            and rule["interface"] == interface
+            and rule["from"] == (from_cidr or "any")
+            and rule["to"] == "any"
+        )
+        if wanted and current:
+            continue
+        if rule["args"] not in [seen["args"] for seen in stale]:
+            stale.append(rule)
+    return stale
+
+
+def ufw_allow(port, proto, comment, from_cidr=None, interface=None):
+    """Open `port`/`proto` in ufw, optionally only from `from_cidr` and
+    only for traffic coming in on `interface`.
 
     ufw itself is idempotent ("Skipping adding existing rule"), so this
     needs no read-back, which would require sudo just to look. Machines
     without ufw (macOS, servers using nftables directly) are skipped with
     a warning rather than failed: the firewall is not this topic's to
     install. Returns True unless ufw is present and the rule failed.
+    ufw_allow only ever adds: follow it with ufw_remove_stale() so an
+    earlier, wider rule with the same comment goes away.
     """
     if not command_exists("ufw"):
         warn(f"ufw is not installed; not opening {port}/{proto} for {comment}")
         return True
-    cmd = ["sudo", "ufw", "allow"]
-    if from_cidr:
-        cmd += ["from", from_cidr, "to", "any"]
-    cmd += ["port", str(port), "proto", proto, "comment", comment]
+    cmd = ["sudo", "ufw"] + ufw_rule_args(port, proto, comment, from_cidr, interface)
     result = run_cmd(cmd, check=False, capture_output=True)
     if result.returncode != 0:
         error(f"{' '.join(cmd)} failed: {(result.stderr or '').strip()}")
         return False
-    success(f"ufw allows {port}/{proto} ({comment})" + (f" from {from_cidr}" if from_cidr else ""))
+    success(
+        f"ufw allows {port}/{proto} ({comment})"
+        + (f" on {interface}" if interface else "")
+        + (f" from {from_cidr}" if from_cidr else "")
+    )
     return True
+
+
+def ufw_remove_stale(port, proto, comment, from_cidr=None, interface=None, wanted=True):
+    """Delete the ufw rules for `port`/`proto` tagged `comment` other than
+    the one wanted now; all of them when `wanted` is False.
+
+    This is what makes turning remote access off, or narrowing
+    allowFrom, close the port again. See stale_ufw_rules() for which
+    rules count as the topic's. Returns True unless ufw is present and
+    reading or deleting a rule failed.
+    """
+    if not command_exists("ufw"):
+        return True
+    if _DRY_RUN:
+        dry(f"would delete stale ufw rules for {port}/{proto} ({comment})")
+        return True
+    result = run_cmd(["sudo", "ufw", "show", "added"], check=False, capture_output=True)
+    if result.returncode != 0:
+        error(f"sudo ufw show added failed: {(result.stderr or '').strip()}")
+        return False
+    ok = True
+    for rule in stale_ufw_rules(result.stdout or "", port, proto, comment, from_cidr, interface, wanted):
+        cmd = ["sudo", "ufw", "--force", "delete"] + rule["args"]
+        deleted = run_cmd(cmd, check=False, capture_output=True)
+        if deleted.returncode != 0:
+            error(f"{' '.join(cmd)} failed: {(deleted.stderr or '').strip()}")
+            ok = False
+            continue
+        success(f"Deleted stale ufw rule: {' '.join(rule['args'])}")
+    return ok
 
 
 def get_remote_access_config():
