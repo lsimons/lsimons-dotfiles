@@ -258,9 +258,11 @@ Notes:
 
 `topgrade` (installed via Scoop) updates everything in one shot — Scoop packages,
 winget packages, and mise-managed runtimes and tools. ccusage (for the Claude
-status line) is a mise npm tool pinned to a major, so the mise step upgrades it;
-topgrade's `node` and `pnpm` steps, which would move global packages to
-`latest`, are disabled in `windows/topgrade.toml`:
+status line) is a mise npm tool pinned to a major, so the mise step upgrades it.
+topgrade's `node` and `pnpm` steps update globals installed by hand, inside the
+7-day release-age window that `bootstrap-phase3.ps1` sets for npm
+(`min-release-age`, days) and pnpm (`minimum-release-age`, minutes). The window
+also applies to `npm install` / `pnpm install` in any project:
 
 ```powershell
 topgrade

@@ -185,7 +185,7 @@ The installation script (`./script/install.py`) will:
 | `memex/` | memex agent-transcript search + its herdr plugin |
 | `micro/` | [micro](https://micro-editor.github.io/) terminal editor with the LSD Warm Light (default) and LSD Warm Dark colorschemes. Also installed on Windows via Scoop + `windows/bootstrap-phase1.ps1` |
 | `mise/` | mise (polyglot tool version manager) |
-| `node/` | Node.js (via mise) + pnpm (via corepack, at a pinned version) |
+| `node/` | Node.js (via mise) + pnpm (via corepack, at a pinned version); a 7-day release-age window for npm and pnpm, which also applies to project installs (see [Platform Support](#platform-support)) |
 | `oh-my-zsh/` | Oh My Zsh + powerlevel10k |
 | `omarchy/` | LSD Warm Dark/Light Omarchy themes, an extra Hyprland keybinding layer, Omarchy's default-app selection, and a per-machine foot font size. **Linux only** |
 | `opencode/` | OpenCode CLI (permissions, model variants, LSD Warm theme, git-config-ai routing) |
@@ -304,9 +304,21 @@ and to the tool's dependencies, but not to an exact version. Keep the
 spec a string literal in the installer: a Renovate custom manager in
 `renovate.json` finds it there and moves the prefix to the next major.
 mise's npm tools do not live under one node version, so a node upgrade
-no longer strands them, and topgrade's `node` and `pnpm` steps (which
-upgrade global packages to `latest`) are disabled; its `mise` step
-upgrades these tools within their prefixes.
+no longer strands them, and topgrade's `mise` step upgrades them within
+their prefixes.
+
+Globals installed by hand get the same 7-day window: the `node` topic
+sets npm's `min-release-age=7` (days, in `~/.npmrc`) and pnpm's
+`minimum-release-age=10080` (minutes, in pnpm's global config), so
+topgrade's `node` and `pnpm` steps stay on. pnpm's update also keeps
+each package's range; `npm update -g` does not, and moves to the newest
+release that passes the window, across majors. Prefer
+`pnpm add -g <pkg>@^N` or `mise use -g npm:<pkg>@N` for a hand-picked
+global. Side effect: both settings also apply to `npm install` /
+`pnpm install` in every project on the machine, so a release younger
+than 7 days does not resolve there either. A project that needs one
+overrides it in its own config (`min-release-age=0` in its `.npmrc`,
+or pnpm's `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`).
 
 Work that is genuinely platform-shaped, rather than just a different
 package name, is the exception and does test `IS_MACOS` / `IS_LINUX` /
