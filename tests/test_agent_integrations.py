@@ -241,11 +241,13 @@ class NpmToolTests(unittest.TestCase):
         module = load_module("node_install_test", REPO_ROOT / "node/install.py")
         self.assertRegex(module.PNPM_VERSION, r"^\d+\.\d+\.\d+$")
         manager = next(
-            m for m in self.custom_managers if "datasource" in m["matchStrings"][0]
+            m
+            for m in self.custom_managers
+            if m["description"].startswith("Pinned versions:")
         )
         (pattern,) = _renovate_patterns(manager)
         found = [
-            m.groupdict()
+            {k: v for k, v in m.groupdict().items() if v is not None}
             for m in pattern.finditer((REPO_ROOT / "node/install.py").read_text())
         ]
         self.assertEqual(
