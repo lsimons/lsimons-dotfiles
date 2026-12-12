@@ -128,7 +128,10 @@ be run (no interop socket), so check the bridge from a normal shell.
   1password-agent-bridge` has socat's messages.
 - **A WSL session started without the Windows PATH** (cron, sudo): the
   bridge and the `op` wrapper use absolute `/mnt/c/...` paths recorded at
-  install time, so they do not depend on it.
+  install time, so they do not depend on it. An install run from such a
+  session looks for `op.exe` and `npiperelay.exe` only in the current
+  Windows user's own scoop shims (`%USERPROFILE%\scoop\shims`, asked of
+  `cmd.exe`), never in another account's profile.
 
 ## CI
 
