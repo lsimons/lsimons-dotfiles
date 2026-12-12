@@ -1,5 +1,20 @@
 # Commands that may run outside the sandbox without prompting.
-prefix_rule(pattern = ["git", ["status", "diff", "log", "show", "branch", "add", "commit", "rm"]], decision = "allow")
+#
+# A prefix_rule matches argv from the start and accepts any trailing
+# arguments, so an `allow` here also allows every flag the command has.
+# Only allow commands that need the host (git writing .git, gh reaching
+# the keychain and network) and that neither execute workspace code nor
+# write files outside .git. Everything else runs inside the
+# workspace-write sandbox, still without a prompt. In particular:
+# - git log/diff/show stay sandboxed: `--output=<file>` writes anywhere.
+# - find stays sandboxed: -exec/-delete/-fprintf.
+# - gh auth status stays sandboxed: `--show-token` prints the token.
+# - build, test, lint and task runners (cargo, go, pnpm, uv run, mise
+#   tasks, python3 -m) stay sandboxed: they execute repository code.
+#   So do cargo and rustc themselves: rust-toolchain.toml can point
+#   rustup at a toolchain directory inside the repository.
+# See docs/AGENT_SANDBOX_TRUST_MODEL.md.
+prefix_rule(pattern = ["git", ["status", "branch", "add", "commit", "rm"]], decision = "allow")
 prefix_rule(pattern = ["git", "remote", "-v"], decision = "allow")
 prefix_rule(pattern = ["git", "pull", "--rebase"], decision = "allow")
 
@@ -10,24 +25,23 @@ prefix_rule(pattern = ["gh", "workflow", ["list", "view"]], decision = "allow")
 prefix_rule(pattern = ["gh", "release", ["list", "view"]], decision = "allow")
 prefix_rule(pattern = ["gh", "repo", "view"], decision = "allow")
 prefix_rule(pattern = ["gh", "search", ["issues", "prs", "repos", "commits"]], decision = "allow")
-prefix_rule(pattern = ["gh", "auth", "status"], decision = "allow")
 
-prefix_rule(pattern = [["ls", "wc", "which", "head", "find"]], decision = "allow")
-prefix_rule(pattern = ["mise", ["--version", "doctor", "tasks"]], decision = "allow")
-prefix_rule(pattern = ["uv", "run", "ruff", "check"], decision = "allow")
-prefix_rule(pattern = ["uv", "run", "ruff", "format", "--check"], decision = "allow")
-prefix_rule(pattern = ["uv", "run", ["basedpyright", "pytest"]], decision = "allow")
-prefix_rule(pattern = ["pnpm", ["lint", "typecheck", "build", "test"]], decision = "allow")
-prefix_rule(pattern = ["go", ["test", "vet", "build", "version", "env"]], decision = "allow")
-prefix_rule(pattern = ["cargo", ["check", "test", "clippy", "build", "doc", "--version"]], decision = "allow")
-prefix_rule(pattern = ["cargo", "fmt", "--check"], decision = "allow")
+prefix_rule(pattern = [["ls", "wc", "which", "head"]], decision = "allow")
+prefix_rule(pattern = ["mise", "--version"], decision = "allow")
+prefix_rule(pattern = ["go", ["version", "env"]], decision = "allow")
 prefix_rule(pattern = ["npm", "view"], decision = "allow")
-prefix_rule(pattern = ["python3", "-m", "py_compile"], decision = "allow")
 prefix_rule(pattern = ["python3", "--version"], decision = "allow")
-prefix_rule(pattern = [["node", "rustc", "gh"], "--version"], decision = "allow")
+prefix_rule(pattern = [["node", "gh"], "--version"], decision = "allow")
 
 # Destructive git operations always remain blocked.
 prefix_rule(pattern = ["git", "commit", ["--amend", "--no-verify"]], decision = "forbidden")
 prefix_rule(pattern = ["git", "push", ["--force", "-f", "--delete", "-d", "--prune"]], decision = "forbidden")
 prefix_rule(pattern = ["git", "reset", "--hard"], decision = "forbidden")
 prefix_rule(pattern = ["git", "clean", "-f"], decision = "forbidden")
+
+# Token-revealing commands are blocked, sandboxed or not. Prefix rules
+# only see these flags in this position; later positions fall through
+# to the sandbox.
+prefix_rule(pattern = ["gh", "auth", ["token", "git-credential"]], decision = "forbidden")
+prefix_rule(pattern = ["gh", "auth", "status", ["--show-token", "-t"]], decision = "forbidden")
+prefix_rule(pattern = ["git", "credential"], decision = "forbidden")
