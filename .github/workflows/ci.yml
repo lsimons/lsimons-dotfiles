@@ -31,9 +31,16 @@ jobs:
       # through setup-python and then `pip install ruff` unpinned, so it
       # could run a different ruff than any developer and had no way to
       # get the shell and workflow linters at all.
+      #
+      # `version` pins mise itself; without it the action takes the newest
+      # release older than 24h. The action checks the download against
+      # mise's signed packslip. A `sha256` input would replace that check
+      # with a hash Renovate cannot update, so it is left out.
       - name: Set up mise
         uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
+          # renovate: datasource=github-releases depName=jdx/mise extractVersion=^v(?<version>.+)$
+          version: "2026.12.3"
           install: true
           cache: true
 
@@ -43,6 +50,13 @@ jobs:
       # install.py under --dry-run.
       - name: Run checks
         run: mise run check
+
+      # Fetches each download pinned by SHA-256 (Homebrew and Scoop
+      # installers, 1Password's debsig policy) and checks the hash. Fails
+      # a Renovate PR that bumps one of their commits until the hash is
+      # updated by hand.
+      - name: Verify pinned downloads
+        run: python3 script/verify_pins.py
 
   install-smoke:
     name: Install smoke test (Ubuntu)
