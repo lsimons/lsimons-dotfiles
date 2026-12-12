@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Installation script for Oh My Zsh"""
 
-import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -12,7 +10,7 @@ from helpers import (
     command_exists,
     dry,
     ensure_package,
-    error,
+    ensure_pinned_checkout,
     info,
     install_symlinks,
     is_dry_run,
@@ -21,37 +19,34 @@ from helpers import (
     success,
 )
 
+# Both checkouts are code that every interactive zsh sources, so each is
+# pinned to a commit and moved only when the pin changes (Renovate opens
+# the PR; see renovate.json). topgrade's `shell` step, which would pull
+# them forward to upstream HEAD, is disabled in topgrade/topgrade.toml.
+OMZ_REPO = 'https://github.com/ohmyzsh/ohmyzsh.git'
+# renovate: datasource=git-refs depName=ohmyzsh/ohmyzsh packageName=https://github.com/ohmyzsh/ohmyzsh currentValue=master
+OMZ_COMMIT = '2dee1cb94f5221de0bc13f4f3fa3680d58207f9e'
+OMZ_DIR = Path.home() / '.oh-my-zsh'
+
 P10K_REPO = 'https://github.com/romkatv/powerlevel10k.git'
+# renovate: datasource=git-refs depName=romkatv/powerlevel10k packageName=https://github.com/romkatv/powerlevel10k currentValue=master
+P10K_COMMIT = '50a35cc8d9f1488d18fb8aea6cddcfc31189cc9f'
 P10K_SOURCE_DIR = Path(XDG_DATA_HOME_STR) / 'powerlevel10k'
 
 
 def install_oh_my_zsh():
+    """Check out Oh My Zsh at OMZ_COMMIT in ~/.oh-my-zsh.
+
+    This used to pipe upstream's tools/install.sh from master into sh.
+    Besides cloning the repository, that script starts zsh and runs chsh
+    (the old call turned both off with RUNZSH=no and CHSH=no) and swaps
+    ~/.zshrc for its template, which the zsh topic's linked zshrc does
+    not want. So the clone is all that is needed, and a pinned checkout
+    does it without running unpinned code. An existing install from
+    install.sh is moved to the pin too.
+    """
     info("Installing Oh My Zsh...")
-
-    oh_my_zsh_dir = Path.home() / '.oh-my-zsh'
-    if not is_dry_run() and oh_my_zsh_dir.exists():
-        success("Oh My Zsh already installed")
-        return True
-
-    try:
-        env = os.environ.copy()
-        env['RUNZSH'] = 'no'
-        env['CHSH'] = 'no'
-
-        omz_url = (
-            "https://raw.githubusercontent.com"
-            "/ohmyzsh/ohmyzsh/master/tools/install.sh"
-        )
-        run_cmd(
-            ['sh', '-c', f'curl -fsSL {omz_url} | sh'],
-            check=True,
-            env=env,
-        )
-        success("Oh My Zsh installed")
-        return True
-    except subprocess.CalledProcessError:
-        error("Failed to install Oh My Zsh")
-        return False
+    return ensure_pinned_checkout(OMZ_REPO, OMZ_DIR, OMZ_COMMIT, 'Oh My Zsh')
 
 
 def powerlevel10k_theme_paths():
@@ -91,20 +86,16 @@ def install_powerlevel10k():
         return False
 
     if is_dry_run():
-        dry(f"would clone {P10K_REPO} into {P10K_SOURCE_DIR} if no packaged theme is found")
+        dry(f"would check out {P10K_REPO} at {P10K_COMMIT} in {P10K_SOURCE_DIR} if no packaged theme is found")
         return True
-    if any(path.is_file() for path in powerlevel10k_theme_paths()):
+    # The clone is one of the candidates, so test the packaged ones only:
+    # an existing clone must still be moved to the pin.
+    packaged = [path for path in powerlevel10k_theme_paths() if P10K_SOURCE_DIR not in path.parents]
+    if any(path.is_file() for path in packaged):
         success("powerlevel10k theme present")
         return True
 
-    info(f"No packaged powerlevel10k theme; cloning into {P10K_SOURCE_DIR}...")
-    try:
-        run_cmd(['git', 'clone', '--depth=1', P10K_REPO, str(P10K_SOURCE_DIR)], check=True)
-    except subprocess.CalledProcessError:
-        error("Failed to clone powerlevel10k")
-        return False
-    success("powerlevel10k cloned")
-    return True
+    return ensure_pinned_checkout(P10K_REPO, P10K_SOURCE_DIR, P10K_COMMIT, 'powerlevel10k')
 
 
 def main():
