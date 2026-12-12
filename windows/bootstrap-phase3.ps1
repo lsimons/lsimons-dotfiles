@@ -82,6 +82,38 @@ foreach ($tool in $tools) {
 }
 
 # ---------------------------------------------------------------------------
+# npm / pnpm release-age window (mirrors node/install.py)
+# ---------------------------------------------------------------------------
+
+# A 7-day window for globals installed by hand and for topgrade's node/pnpm
+# steps. Units differ: npm min-release-age is DAYS, pnpm minimum-release-age
+# is MINUTES (7 * 24 * 60). Also applies to project installs on this machine.
+# Read first, so a re-run writes nothing; `config set` keeps the other keys.
+$releaseAgeSettings = @(
+  @{ Tool = 'npm';  Key = 'min-release-age';     Value = '7';     Location = 'user' },
+  @{ Tool = 'pnpm'; Key = 'minimum-release-age'; Value = '10080'; Location = 'global' }
+)
+foreach ($s in $releaseAgeSettings) {
+  Invoke-Step "$($s.Tool) $($s.Key)=$($s.Value)" {
+    if (-not (mise exec -- where.exe $s.Tool 2>$null)) {
+      Write-Info "$($s.Tool) not installed; skipping"
+      return
+    }
+    $current = (mise exec -- $s.Tool config get $s.Key "--location=$($s.Location)" 2>$null | Out-String).Trim()
+    if ($current -eq $s.Value) {
+      Write-Ok "$($s.Tool) $($s.Key) already $($s.Value)"
+      return
+    }
+    mise exec -- $s.Tool config set $s.Key $s.Value "--location=$($s.Location)"
+    if ($LASTEXITCODE -ne 0) {
+      Write-WarnMsg "$($s.Tool) config set $($s.Key) failed (exit $LASTEXITCODE)"
+    } else {
+      Write-Ok "$($s.Tool) $($s.Key) set to $($s.Value)"
+    }
+  }
+}
+
+# ---------------------------------------------------------------------------
 # Done
 # ---------------------------------------------------------------------------
 

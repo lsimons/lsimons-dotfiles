@@ -27,13 +27,17 @@ ignore_failures = ["containers"]
 # install under a non-active node version leaves a mise shim that makes
 # the step fail with "skills is not provided by the active node".
 #
-# The `node` and `pnpm` steps upgrade every global npm / pnpm package to
-# its newest release, with no version pin and no release-age soak. The
-# npm CLIs the topics install (ccusage, gemini, openspec, pi,
-# agent-browser) are mise npm tools instead, so the `mise` step upgrades
-# them within their pinned versions and after the 7-day
-# minimum_release_age.
-disable = ["gem", "skills", "node", "pnpm"]
+# The `node` and `pnpm` steps stay on: they update packages installed by
+# hand with `npm install -g` / `pnpm add -g`. The node topic gives both a
+# 7-day release-age window (npm `min-release-age`, pnpm
+# `minimum-release-age`). pnpm also keeps each package's range; npm only
+# keeps the window, because `npm update -g` moves to the newest release
+# that passes it, across majors. So install hand-picked globals with
+# `pnpm add -g <pkg>@^N` or `mise use -g npm:<pkg>@N`, not npm. The npm
+# CLIs the topics install (ccusage, gemini, openspec, pi, agent-browser)
+# are mise npm tools, which the `mise` step upgrades within their pinned
+# versions and after mise's own minimum_release_age.
+disable = ["gem", "skills"]
 
 # Never prompt "Retry? (y/N)" on a failed step; keep runs non-interactive.
 no_retry = true

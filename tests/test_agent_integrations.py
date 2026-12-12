@@ -2,6 +2,7 @@ import importlib.util
 import json
 import re
 import shlex
+import subprocess
 import sys
 import tempfile
 import tomllib
@@ -258,11 +259,73 @@ class NpmToolTests(unittest.TestCase):
         module = load_module("pi_install_spec_test", REPO_ROOT / "pi-coding-agent/install.py")
         self.assertEqual(helpers.npm_tool_package(module.PI_SPEC), module.PACKAGE)
 
-    def test_topgrade_does_not_upgrade_npm_globals_past_the_pins(self):
+    def test_topgrade_keeps_the_node_and_pnpm_steps(self):
+        """They run inside the release-age window the node topic sets."""
         for config in ("topgrade/topgrade.toml.symlink", "windows/topgrade.toml"):
             with self.subTest(config=config):
                 disabled = tomllib.loads((REPO_ROOT / config).read_text())["misc"]["disable"]
-                self.assertTrue({"node", "pnpm"} <= set(disabled))
+                self.assertFalse({"node", "pnpm"} & set(disabled))
+
+
+class NodeReleaseAgeTests(unittest.TestCase):
+    """node/install.py gives npm and pnpm a 7-day release-age window."""
+
+    def setUp(self):
+        self.module = load_module("node_release_age_test", REPO_ROOT / "node/install.py")
+
+    def test_units_are_days_for_npm_and_minutes_for_pnpm(self):
+        settings = {
+            tool: (key, value, location)
+            for tool, key, value, location in self.module.RELEASE_AGE_SETTINGS
+        }
+        self.assertEqual(settings["npm"], ("min-release-age", 7, "user"))
+        self.assertEqual(settings["pnpm"], ("minimum-release-age", 10080, "global"))
+
+    def test_windows_bootstrap_uses_the_same_values(self):
+        script = (REPO_ROOT / "windows/bootstrap-phase3.ps1").read_text()
+        for tool, key, value, location in self.module.RELEASE_AGE_SETTINGS:
+            with self.subTest(tool=tool):
+                self.assertRegex(
+                    script,
+                    rf"Tool = '{tool}';\s+Key = '{key}';\s+Value = '{value}';"
+                    rf"\s+Location = '{location}'",
+                )
+
+    def _ensure(self, current_stdout):
+        get_result = subprocess.CompletedProcess([], 0, stdout=current_stdout, stderr="")
+        with (
+            patch.object(self.module, "is_dry_run", return_value=False),
+            patch.object(self.module.subprocess, "run", return_value=get_result) as run,
+            patch.object(self.module, "success"),
+        ):
+            self.assertTrue(
+                self.module.ensure_config_value("npm", "min-release-age", 7, "user")
+            )
+        return [c.args[0] for c in run.call_args_list]
+
+    def test_already_set_value_is_not_written_again(self):
+        self.assertEqual(
+            self._ensure("7\n"),
+            [["mise", "exec", "--", "npm", "config", "get", "min-release-age", "--location=user"]],
+        )
+
+    def test_missing_value_is_set_with_config_set(self):
+        calls = self._ensure("null\n")
+        self.assertEqual(
+            calls[-1],
+            ["mise", "exec", "--", "npm", "config", "set", "min-release-age", "7", "--location=user"],
+        )
+
+    def test_dry_run_runs_nothing(self):
+        with (
+            patch.object(self.module, "is_dry_run", return_value=True),
+            patch.object(self.module.subprocess, "run") as run,
+            patch.object(self.module, "info"),
+        ):
+            self.assertTrue(
+                self.module.ensure_config_value("pnpm", "minimum-release-age", 10080, "global")
+            )
+        run.assert_not_called()
 
     def test_gemini_auto_update_is_turned_off_and_other_settings_kept(self):
         module = load_module("gemini_install_test", REPO_ROOT / "gemini/install.py")
