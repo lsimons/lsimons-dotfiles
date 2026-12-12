@@ -1,6 +1,29 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["local>lsimons/.github:renovate-config"],
+  "customManagers": [
+    {
+      "description": "Pinned downloads (README.md, 'Pinned downloads'): a `# renovate: datasource=... depName=... [packageName=...] currentValue=<branch or tag>` comment on the line above an assignment of a 40-hex commit SHA, in the installers, shell wrappers and PowerShell bootstrap scripts.",
+      "customType": "regex",
+      "managerFilePatterns": ["/\\.py$/", "/\\.sh$/", "/\\.ps1$/"],
+      "matchStrings": ["#\\s*renovate:\\s*datasource=(?<datasource>[a-z-]+)\\s+depName=(?<depName>\\S+)(?:\\s+packageName=(?<packageName>\\S+))?\\s+currentValue=(?<currentValue>\\S+)[ \\t]*\\r?\\n[^\\n]*?=\\s*[\"'](?<currentDigest>[0-9a-f]{40})[\"']"]
+    },
+    {
+      "description": "Pinned versions: a `# renovate: datasource=... depName=... [extractVersion=...]` comment on the line above an assignment (`=`, or `:` in YAML) of a quoted version, in the installers and the CI workflow.",
+      "customType": "regex",
+      "managerFilePatterns": ["/\\.py$/", "/(^|/)\\.github/workflows/[^/]+\\.ya?ml$/"],
+      "matchStrings": ["#\\s*renovate:\\s*datasource=(?<datasource>[a-z-]+)\\s+depName=(?<depName>\\S+)(?:\\s+extractVersion=(?<extractVersion>\\S+))?[ \\t]*\\r?\\n[^\\n]*?[=:]\\s*[\"'](?<currentValue>[^\"'\\s]+)[\"']"]
+    },
+    {
+      "description": "mise npm-backend tools the topic installers put in mise's global config with `mise use -g npm:<package>@<version>` (see install_npm_tool in script/helpers.py). That config is outside the repository, so Renovate's mise manager never sees it; the specs are string literals in the installers instead.",
+      "customType": "regex",
+      "managerFilePatterns": ["/(^|/)install\\.py$/", "/^windows/.+\\.ps1$/"],
+      "matchStrings": ["[\"']npm:(?<depName>(?:@[\\w.-]+/)?[\\w.-]+)@(?<currentValue>[\\w.-]+)[\"']"],
+      "datasourceTemplate": "npm",
+      "versioningTemplate": "npm",
+      "depTypeTemplate": "mise-npm-tool"
+    }
+  ],
   "packageRules": [
     {
       "description": "claude-docker/image builds FROM claude-code:local, an image built on this machine from the upstream claude-code repo; it is not in any registry, so there is nothing to look up.",
@@ -12,27 +35,14 @@
       "description": "mise npm-tool specs are version prefixes on purpose (\"20\", \"0.72\"): mise applies minimum_release_age to a prefix and to the tool's dependencies, but not to an exact version. Move the prefix to the next major (or minor below 1.0) instead of pinning it, which the shared preset's rangeStrategy pin would do.",
       "matchDepTypes": ["mise-npm-tool"],
       "rangeStrategy": "replace"
-    }
-  ],
-  "customManagers": [
-    {
-      "description": "mise npm-backend tools the topic installers put in mise's global config with `mise use -g npm:<package>@<version>` (see install_npm_tool in script/helpers.py). That config is outside the repository, so Renovate's mise manager never sees it; the specs are string literals in the installers instead.",
-      "customType": "regex",
-      "managerFilePatterns": ["/(^|/)install\\.py$/", "/^windows/.+\\.ps1$/"],
-      "matchStrings": [
-        "[\"']npm:(?<depName>(?:@[\\w.-]+/)?[\\w.-]+)@(?<currentValue>[\\w.-]+)[\"']"
-      ],
-      "datasourceTemplate": "npm",
-      "versioningTemplate": "npm",
-      "depTypeTemplate": "mise-npm-tool"
     },
     {
-      "description": "Versions in installers annotated with a `# renovate: datasource=<ds> depName=<name>` comment on the line above a `NAME = \"<version>\"` assignment (pnpm for corepack in node/install.py).",
-      "customType": "regex",
-      "managerFilePatterns": ["/(^|/)install\\.py$/"],
-      "matchStrings": [
-        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\w+ = \"(?<currentValue>[^\"]+)\""
-      ]
+      "description": "Commit pins that follow a branch (Oh My Zsh, powerlevel10k, Bash-it, claude-docker, the Homebrew and Scoop installers) are code that runs in every shell or as the owner. git-refs has no release timestamps, so the shared 7-day minimumReleaseAge would hold them forever; drop it, and never automerge: the owner reviews each upstream diff instead. The Homebrew and Scoop bumps also need their SHA-256 updated by hand (script/verify_pins.py fails CI until then).",
+      "matchManagers": ["custom.regex"],
+      "matchDatasources": ["git-refs"],
+      "minimumReleaseAge": null,
+      "automerge": false,
+      "labels": ["dependencies", "pinned-download"]
     }
   ]
 }
