@@ -88,6 +88,10 @@ Deployment facts:
   (`sandbox.allowUnsandboxedCommands` left at its default), and the `auto` permission classifier decides
   without a prompt. Reason: accepted risk; prompting on every retry is too disruptive for low-security
   projects, and high-security projects run in `claude-docker/` instead. Source: owner decision, 2026-12-12.
+- N4 The upstream claude-docker checkout (`~/git/sbp/claude-docker`) is not pinned to a commit: whatever it
+  holds is built into the image and its `run.sh` runs on the host. Reason: trusted principal; the owner is
+  one of its developers, works on branches in that checkout, and knows what is upstream at each install.
+  Source: owner decision, 2026-12-12.
 
 ## Validation
 - V1 A finding names the principal (P1-P4), the input it controls, and the path from that input to the sink

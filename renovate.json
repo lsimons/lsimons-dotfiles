@@ -37,7 +37,7 @@
       "rangeStrategy": "replace"
     },
     {
-      "description": "Commit pins that follow a branch (Oh My Zsh, powerlevel10k, Bash-it, claude-docker, the Homebrew and Scoop installers) are code that runs in every shell or as the owner. git-refs has no release timestamps, so the shared 7-day minimumReleaseAge would hold them forever; drop it, and never automerge: the owner reviews each upstream diff instead. The Homebrew and Scoop bumps also need their SHA-256 updated by hand (script/verify_pins.py fails CI until then).",
+      "description": "Commit pins that follow a branch (Oh My Zsh, powerlevel10k, Bash-it, the Homebrew and Scoop installers) are code that runs in every shell or as the owner. git-refs has no release timestamps, so the shared 7-day minimumReleaseAge would hold them forever; drop it, and never automerge: the owner reviews each upstream diff instead. The Homebrew and Scoop bumps also need their SHA-256 updated by hand (script/verify_pins.py fails CI until then).",
       "matchManagers": ["custom.regex"],
       "matchDatasources": ["git-refs"],
       "minimumReleaseAge": null,

@@ -31,7 +31,6 @@ def load_module(name, path):
 
 
 claude = load_module("dotfiles_claude_pins", REPO_ROOT / "claude" / "install.py")
-claude_docker = load_module("dotfiles_claude_docker_pins", REPO_ROOT / "claude-docker" / "install.py")
 gh = load_module("dotfiles_gh_pins", REPO_ROOT / "gh" / "install.py")
 memex = load_module("dotfiles_memex_pins", REPO_ROOT / "memex" / "install.py")
 terraform = load_module("dotfiles_terraform_pins", REPO_ROOT / "terraform" / "install.py")
@@ -246,10 +245,6 @@ class ClaudeCodeTests(unittest.TestCase):
 
 
 class PinConsistencyTests(unittest.TestCase):
-    def test_claude_docker_wrapper_and_installer_agree(self):
-        wrapper = claude_docker.WRAPPER.read_text()
-        self.assertIn(f'CLAUDE_DOCKER_COMMIT="{claude_docker.REPO_COMMIT}"', wrapper)
-
     def test_commit_pins_are_full_shas(self):
         oh_my_zsh = load_module("dotfiles_omz_pins", REPO_ROOT / "oh-my-zsh" / "install.py")
         bash_it = load_module("dotfiles_bash_it_pins", REPO_ROOT / "bash-it" / "install.py")
@@ -258,7 +253,6 @@ class PinConsistencyTests(unittest.TestCase):
             oh_my_zsh.OMZ_COMMIT,
             oh_my_zsh.P10K_COMMIT,
             bash_it.BASH_IT_COMMIT,
-            claude_docker.REPO_COMMIT,
             memex.HERDR_PLUGIN_COMMIT,
             installer.HOMEBREW_INSTALL_COMMIT,
         ):
