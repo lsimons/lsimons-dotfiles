@@ -58,14 +58,19 @@ fi
 export CCUSAGE_TELEMETRY_DISABLED=1
 cost_str=""
 if command -v ccusage >/dev/null 2>&1; then
-  cache_file="${TMPDIR:-/tmp}/claude-ccusage-monthly.json"
+  # Per-user cache, not a shared /tmp where another user could pre-create
+  # the file (pinning the figure) or read the owner's usage.
+  cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/claude"
+  mkdir -p "$cache_dir" 2>/dev/null
+  cache_file="$cache_dir/ccusage-monthly.json"
   now=$(date +%s)
   # GNU stat (-c %Y) first, BSD/macOS stat (-f %m) second. Not the other way
   # round: GNU `stat -f` means --file-system and prints junk to stdout.
   mtime=$(stat -c %Y "$cache_file" 2>/dev/null || stat -f %m "$cache_file" 2>/dev/null || echo 0)
   if [ ! -s "$cache_file" ] || [ $(( now - mtime )) -gt 300 ]; then
     (
-      temp_file="${cache_file}.$$"
+      umask 077
+      temp_file=$(mktemp "${cache_file}.XXXXXX") || exit 1
       trap 'rm -f "$temp_file"' EXIT
       ccusage monthly --json >"$temp_file" 2>/dev/null \
         && mv "$temp_file" "$cache_file"

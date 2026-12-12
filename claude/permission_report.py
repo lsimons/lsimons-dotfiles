@@ -8,6 +8,9 @@ mailed or opened offline.
 
 Usage:
   python3 claude/permission_report.py [--since YYYY-MM-DD] [--out FILE]
+
+The report goes to ${XDG_CACHE_HOME:-~/.cache}/claude/permission-report.html
+by default, mode 0600: it quotes blocked commands verbatim.
 """
 
 from __future__ import annotations
@@ -18,7 +21,6 @@ import glob
 import html
 import importlib.util
 import os
-import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -396,8 +398,9 @@ rest were ordinary next-step direction.</p>
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--since", default="2026-08-06")
-    # Generated artifact: default outside the repo so it never gets committed.
-    ap.add_argument("--out", default=os.path.join(tempfile.gettempdir(), "claude-permission-report.html"))
+    # Generated artifact: default outside the repo so it never gets committed,
+    # and in a per-user cache rather than a shared /tmp (it quotes commands).
+    ap.add_argument("--out", default=default_out_path())
     args = ap.parse_args()
 
     paths = sorted(glob.glob(os.path.join(S.PROJECTS, "*", "*.jsonl")))
@@ -409,9 +412,29 @@ def main():
         st["sessions_n"] = len(st["sessions"])
 
     generated = dt.datetime.now(dt.UTC).astimezone().strftime("%Y-%m-%d %H:%M %Z")
-    with open(args.out, "w") as fh:
-        fh.write(build(week, alltime, args.since, generated))
+    write_private(args.out, build(week, alltime, args.since, generated))
     print(args.out)
+
+
+def default_out_path():
+    cache = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    return os.path.join(cache, "claude", "permission-report.html")
+
+
+def write_private(path, content):
+    """Write `content` to `path` readable by the owner only (0600).
+
+    The report quotes blocked commands verbatim, which can include tokens
+    or internal hostnames. The parent directory is created 0700 when
+    missing; an existing symlink at `path` is refused rather than followed.
+    """
+    parent = os.path.dirname(os.path.abspath(path))
+    os.makedirs(parent, mode=0o700, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        # O_CREAT's mode only applies to a new file; tighten an old one too.
+        os.fchmod(fh.fileno(), 0o600)
+        fh.write(content)
 
 
 if __name__ == "__main__":
