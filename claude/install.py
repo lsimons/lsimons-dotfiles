@@ -18,11 +18,10 @@ from helpers import (
     error,
     get_machine_config,
     info,
+    install_npm_tool,
     install_symlinks,
     is_dry_run,
     link_directory,
-    npm_global_installed,
-    npm_install_global,
     parse_dry_run,
     render_agents_md,
     run_cmd,
@@ -37,6 +36,11 @@ from helpers import (
 CLAUDE_HISTORY_TAP = "raine/claude-history"
 CLAUDE_HISTORY_FORMULA = "raine/claude-history/claude-history"
 CLAUDE_HISTORY_AUR = "claude-history"
+
+# ccusage powers the status line's monthly $ spend. Installed through
+# mise's npm backend so the 7-day minimum_release_age applies; the version
+# is a major prefix on purpose (see install_npm_tool). Renovate bumps it.
+CCUSAGE_SPEC = "npm:ccusage@20"
 
 
 def write_settings(claude_dir, topic_dir):
@@ -245,9 +249,7 @@ def main():
         return 1
 
     # ccusage powers the monthly $-spend segment in the status line.
-    if npm_global_installed("ccusage"):
-        success("ccusage already installed")
-    elif npm_install_global("ccusage"):
+    if install_npm_tool(CCUSAGE_SPEC):
         success("ccusage installed")
     else:
         warn("Failed to install ccusage; status line cost segment will be hidden")

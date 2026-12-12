@@ -154,23 +154,23 @@ The installation script (`./script/install.py`) will:
 | Topic | Installs |
 |-------|----------|
 | `1password/` | 1Password app and CLI (`op`). Under WSL: no app, but a systemd user service bridging the Windows app's SSH agent into `~/.1password/agent.sock`, and `op` running the Windows `op.exe` |
-| `agents/` | Shared coding-agent instructions, links to the [lsimons-skills](https://github.com/lsimons/lsimons-skills) collection, and repository config sync |
+| `agents/` | Shared coding-agent instructions, links to the [lsimons-skills](https://github.com/lsimons/lsimons-skills) collection, repository config sync, and the `agent-browser` CLI (mise npm tool) |
 | `agentsview/` | [AgentsView](https://www.agentsview.io) browser for past coding-agent sessions (Homebrew cask, AUR, mise on Debian/Ubuntu) |
 | `ansible/` | Ansible and related tools |
-| `aws/` | AWS CLI (`awscli`) + default `~/.aws/config`; `saml2aws` configured with the Browser provider for Okta OIE |
+| `aws/` | AWS CLI (`awscli`) + default `~/.aws/config`; `saml2aws` configured with the Browser provider for Okta OIE, with Chromium pre-fetched by a version-pinned Playwright run through `mise exec` |
 | `azure/` | Azure CLI (`az`) |
 | `bash/` | Bash configuration and directories |
 | `bash-it/` | Bash-it framework (prompt, plugins) |
 | `btop/` | [btop](https://github.com/aristocratos/btop) resource monitor. Also installed on Windows via Scoop (btop4win) + `windows/bootstrap-phase1.ps1` |
 | `cairo/` | cairo graphics library + pycairo build deps (`pkg-config`, Python headers). Pycairo itself is used per run via `uv run --with pycairo`, not installed globally |
-| `claude/` | Claude Code CLI and configuration |
+| `claude/` | Claude Code CLI and configuration; `ccusage` (mise npm tool) for the status line's monthly spend |
 | `claude-docker/` | [claude-docker](https://github.com/schubergphilis/claude-docker): checkout in `~/git/sbp/claude-docker`, a `claude-docker` wrapper on PATH, `~/.claude/settings.docker.json`, the `claude-code:local` image, and a personal `claude-code-lsimons:local` image on top of it with mise. **Opt-in per machine** via `claude.docker` |
 | `colors/` | `pastel` color CLI + docs for theme/palette files across tools |
 | `codex/` | OpenAI Codex CLI and configuration |
 | `copilot/` | GitHub Copilot CLI (git-config-ai routing) |
 | `docker/` | Rancher Desktop on macOS; the docker engine, compose and buildx on Linux |
 | `dock/` | Pins apps to the macOS Dock via dockutil (runs last). **macOS only** |
-| `gemini/` | Gemini CLI |
+| `gemini/` | Gemini CLI (mise npm tool; its self-update is turned off so mise does the upgrades) |
 | `fnox/` | fnox (1Password secret injection, via mise) |
 | `fonts/` | Fonts (Cascadia Code, Iosevka, JetBrains Mono, Lilex, Lilex Nerd Font). **Desktop only** |
 | `gh/` | GitHub CLI + extensions (`gh stack`) |
@@ -185,12 +185,12 @@ The installation script (`./script/install.py`) will:
 | `memex/` | memex agent-transcript search + its herdr plugin |
 | `micro/` | [micro](https://micro-editor.github.io/) terminal editor with the LSD Warm Light (default) and LSD Warm Dark colorschemes. Also installed on Windows via Scoop + `windows/bootstrap-phase1.ps1` |
 | `mise/` | mise (polyglot tool version manager) |
-| `node/` | Node.js (via mise) + pnpm (via corepack); reinstalls the global npm CLIs after node upgrades |
+| `node/` | Node.js (via mise) + pnpm (via corepack, at a pinned version) |
 | `oh-my-zsh/` | Oh My Zsh + powerlevel10k |
 | `omarchy/` | LSD Warm Dark/Light Omarchy themes, an extra Hyprland keybinding layer, Omarchy's default-app selection, and a per-machine foot font size. **Linux only** |
 | `opencode/` | OpenCode CLI (permissions, model variants, LSD Warm theme, git-config-ai routing) |
-| `openspec/` | openspec |
-| `pi-coding-agent/` | pi-coding-agent (settings, LSD Warm themes, git-config-ai routing) |
+| `openspec/` | openspec (mise npm tool) |
+| `pi-coding-agent/` | pi-coding-agent (mise npm tool; settings, LSD Warm themes, git-config-ai routing; `pi update` runs `mise upgrade`) |
 | `postgres/` | PostgreSQL 16 client, keg-only and **not linked** (a project puts `/opt/homebrew/opt/postgresql@16/bin` on its own PATH). **macOS only** |
 | `python/` | Python (via mise) + XDG config |
 | `quarto/` | Quarto (Homebrew cask; `quarto-cli-bin` from the AUR) |
@@ -286,6 +286,27 @@ no native name is given, which on Ubuntu is most developer CLIs.
 failed" into warnings, which is how the topics for software with no
 aarch64 Linux build — Ghostty, Zed, Vivaldi, Quarto — avoid failing the
 whole run.
+
+npm command-line tools (ccusage, Gemini CLI, openspec, pi,
+agent-browser) are mise npm-backend tools rather than `npm install -g`
+packages. Install one with `install_npm_tool("npm:<package>@<version>")`,
+which runs `mise use -g` and removes any copy an earlier `npm install -g`
+left behind:
+
+```python
+install_npm_tool("npm:ccusage@20")
+install_npm_tool("npm:@google/gemini-cli@0.72")
+```
+
+The version is a prefix on purpose: a major, or major.minor below 1.0.
+mise applies the `mise` topic's 7-day `minimum_release_age` to a prefix
+and to the tool's dependencies, but not to an exact version. Keep the
+spec a string literal in the installer: a Renovate custom manager in
+`renovate.json` finds it there and moves the prefix to the next major.
+mise's npm tools do not live under one node version, so a node upgrade
+no longer strands them, and topgrade's `node` and `pnpm` steps (which
+upgrade global packages to `latest`) are disabled; its `mise` step
+upgrades these tools within their prefixes.
 
 Work that is genuinely platform-shaped, rather than just a different
 package name, is the exception and does test `IS_MACOS` / `IS_LINUX` /

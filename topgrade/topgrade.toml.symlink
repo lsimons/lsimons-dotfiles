@@ -26,7 +26,14 @@ ignore_failures = ["containers"]
 # "agent skills" command below, not from that CLI. A stray global
 # install under a non-active node version leaves a mise shim that makes
 # the step fail with "skills is not provided by the active node".
-disable = ["gem", "skills"]
+#
+# The `node` and `pnpm` steps upgrade every global npm / pnpm package to
+# its newest release, with no version pin and no release-age soak. The
+# npm CLIs the topics install (ccusage, gemini, openspec, pi,
+# agent-browser) are mise npm tools instead, so the `mise` step upgrades
+# them within their pinned versions and after the 7-day
+# minimum_release_age.
+disable = ["gem", "skills", "node", "pnpm"]
 
 # Never prompt "Retry? (y/N)" on a failed step; keep runs non-interactive.
 no_retry = true
@@ -40,12 +47,6 @@ cleanup = true
 # live in the sibling lsimons-skills checkout; this only refreshes the
 # links and the tools, so it is cheap and idempotent.
 "agent skills" = "python3 ~/.dotfiles/agents/install.py"
-
-# The mise step upgrades node and prunes the old version, taking its
-# global npm packages with it. Reinstall the CLIs the topics put there.
-# Custom commands run last, so on the day node moves, steps for those
-# CLIs (pi) still fail once; the next run is clean.
-"npm globals" = "python3 ~/.dotfiles/node/reinstall-npm-globals.py"
 
 [brew]
 # Run `brew autoremove` after upgrading formulae to drop orphaned deps.

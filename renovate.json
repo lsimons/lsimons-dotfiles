@@ -7,6 +7,32 @@
       "matchManagers": ["dockerfile"],
       "matchDepNames": ["claude-code"],
       "enabled": false
+    },
+    {
+      "description": "mise npm-tool specs are version prefixes on purpose (\"20\", \"0.72\"): mise applies minimum_release_age to a prefix and to the tool's dependencies, but not to an exact version. Move the prefix to the next major (or minor below 1.0) instead of pinning it, which the shared preset's rangeStrategy pin would do.",
+      "matchDepTypes": ["mise-npm-tool"],
+      "rangeStrategy": "replace"
+    }
+  ],
+  "customManagers": [
+    {
+      "description": "mise npm-backend tools the topic installers put in mise's global config with `mise use -g npm:<package>@<version>` (see install_npm_tool in script/helpers.py). That config is outside the repository, so Renovate's mise manager never sees it; the specs are string literals in the installers instead.",
+      "customType": "regex",
+      "managerFilePatterns": ["/(^|/)install\\.py$/", "/^windows/.+\\.ps1$/"],
+      "matchStrings": [
+        "[\"']npm:(?<depName>(?:@[\\w.-]+/)?[\\w.-]+)@(?<currentValue>[\\w.-]+)[\"']"
+      ],
+      "datasourceTemplate": "npm",
+      "versioningTemplate": "npm",
+      "depTypeTemplate": "mise-npm-tool"
+    },
+    {
+      "description": "Versions in installers annotated with a `# renovate: datasource=<ds> depName=<name>` comment on the line above a `NAME = \"<version>\"` assignment (pnpm for corepack in node/install.py).",
+      "customType": "regex",
+      "managerFilePatterns": ["/(^|/)install\\.py$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\w+ = \"(?<currentValue>[^\"]+)\""
+      ]
     }
   ]
 }

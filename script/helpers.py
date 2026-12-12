@@ -933,22 +933,47 @@ def npm_global_installed(package):
     return result.returncode == 0
 
 
-def npm_install_global(package):
-    """Install an npm package globally (into the active mise node).
+def npm_tool_package(spec):
+    """The npm package name in a mise npm-backend spec.
+
+    `npm:@scope/name@1` -> `@scope/name`; `npm:name@1` -> `name`.
+    """
+    if not spec.startswith("npm:"):
+        raise ValueError(f"not a mise npm spec: {spec}")
+    package, sep, version = spec[len("npm:"):].rpartition("@")
+    if not sep or not package or not version:
+        raise ValueError(f"mise npm spec has no version: {spec}")
+    return package
+
+
+def install_npm_tool(spec):
+    """Install an npm CLI through mise's npm backend: `mise use -g <spec>`.
+
+    `spec` is `npm:<package>@<version>`, for example `npm:ccusage@20`.
+    Write the version as a major (or major.minor below 1.0), not an exact
+    release: mise applies `settings.minimum_release_age` (see the `mise`
+    topic) to a version prefix and to the tool's transitive dependencies,
+    but skips both for an exact version. The `npm:` spec stays a literal
+    string in each topic installer so Renovate's custom manager (see
+    renovate.json) can find and bump it.
+
+    A mise npm tool lives in its own directory rather than under one node
+    version, so a node upgrade no longer strands it. A copy left behind by
+    an earlier `npm install -g` would shadow the mise one on PATH and keep
+    the unpinned version alive, so it is removed first.
 
     Returns True on success, False on failure.
     """
-    if _DRY_RUN:
-        dry(f"would run: npm install -g {package}")
-        return True
-    if not command_exists("npm"):
-        error("npm not found; install the 'node' topic first")
+    package = npm_tool_package(spec)
+    if not _DRY_RUN and not command_exists("mise"):
+        error(f"mise not found; install the 'mise' topic before {package}")
         return False
-    try:
-        subprocess.run(["npm", "install", "-g", package], check=True)
-        return True
-    except subprocess.CalledProcessError:
-        return False
+    if npm_global_installed(package):
+        info(f"Removing {package} installed by `npm install -g`; mise manages it now...")
+        if not npm_uninstall_global(package):
+            error(f"Failed to uninstall the npm-global {package}")
+            return False
+    return mise_use(spec)
 
 
 def npm_uninstall_global(package):

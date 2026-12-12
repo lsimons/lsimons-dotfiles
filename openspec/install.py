@@ -8,22 +8,23 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'script'))
 from helpers import (
     brew_is_installed,
-    command_exists,
     error,
     info,
-    is_dry_run,
-    npm_global_installed,
+    install_npm_tool,
     parse_dry_run,
     run_cmd,
     success,
     warn,
 )
 
-NPM_PACKAGE = '@fission-ai/openspec'
+# Installed through mise's npm backend so the 7-day minimum_release_age
+# applies; the version is a major prefix on purpose (see install_npm_tool).
+# Renovate bumps it.
+OPENSPEC_SPEC = 'npm:@fission-ai/openspec@2'
 
 
 def uninstall_brew_openspec():
-    """Remove the legacy Homebrew openspec so the npm-managed copy wins on PATH."""
+    """Remove the legacy Homebrew openspec so the mise-managed copy wins on PATH."""
     if not brew_is_installed('openspec'):
         return
     info("Removing legacy Homebrew openspec...")
@@ -40,18 +41,8 @@ def main():
 
     uninstall_brew_openspec()
 
-    if not command_exists('npm') and not is_dry_run():
-        error("npm not found; run node/install.py first")
-        return 1
-
-    if npm_global_installed(NPM_PACKAGE):
-        success("openspec already installed")
-        return 0
-
-    try:
-        run_cmd(['npm', 'install', '-g', NPM_PACKAGE], check=True)
-    except subprocess.CalledProcessError:
-        error(f"Failed to install {NPM_PACKAGE} via npm")
+    if not install_npm_tool(OPENSPEC_SPEC):
+        error(f"Failed to install {OPENSPEC_SPEC} via mise")
         return 1
 
     success("openspec installed")

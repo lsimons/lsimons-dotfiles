@@ -438,6 +438,54 @@ class NpmGlobalInstalledTests(unittest.TestCase):
             self.assertFalse(helpers.npm_global_installed("ccusage"))
 
 
+class InstallNpmToolTests(unittest.TestCase):
+    """install_npm_tool installs npm CLIs with mise, not `npm install -g`."""
+
+    def tearDown(self):
+        helpers.set_dry_run(False)
+
+    def test_package_name_comes_from_the_spec(self):
+        self.assertEqual(helpers.npm_tool_package("npm:ccusage@20"), "ccusage")
+        self.assertEqual(
+            helpers.npm_tool_package("npm:@google/gemini-cli@0.72"), "@google/gemini-cli"
+        )
+
+    def test_spec_without_version_is_refused(self):
+        for spec in ("npm:ccusage", "npm:@google/gemini-cli", "ccusage@20"):
+            with self.subTest(spec=spec), self.assertRaises(ValueError):
+                helpers.npm_tool_package(spec)
+
+    def test_dry_run_only_reports_mise_use(self):
+        helpers.set_dry_run(True)
+        with mock.patch.object(helpers.subprocess, "run") as run, \
+                mock.patch.object(helpers, "dry") as dry:
+            self.assertTrue(helpers.install_npm_tool("npm:ccusage@20"))
+        run.assert_not_called()
+        dry.assert_any_call("would run: mise use -g npm:ccusage@20")
+
+    def test_removes_an_npm_global_copy_before_mise_use(self):
+        helpers.set_dry_run(False)
+        calls = []
+        with mock.patch.object(helpers, "command_exists", return_value=True), \
+                mock.patch.object(helpers, "npm_global_installed", return_value=True), \
+                mock.patch.object(helpers, "npm_uninstall_global",
+                                  side_effect=lambda p: calls.append(("uninstall", p)) or True), \
+                mock.patch.object(helpers, "mise_use",
+                                  side_effect=lambda s: calls.append(("mise", s)) or True), \
+                mock.patch.object(helpers, "info"):
+            self.assertTrue(helpers.install_npm_tool("npm:@google/gemini-cli@0.72"))
+        self.assertEqual(
+            calls,
+            [("uninstall", "@google/gemini-cli"), ("mise", "npm:@google/gemini-cli@0.72")],
+        )
+
+    def test_without_mise_fails_rather_than_raising(self):
+        helpers.set_dry_run(False)
+        with mock.patch.object(helpers.shutil, "which", return_value=None), \
+                mock.patch.object(helpers, "error"):
+            self.assertFalse(helpers.install_npm_tool("npm:ccusage@20"))
+
+
 class TopicPlatformTests(unittest.TestCase):
     def test_topic_without_platforms_txt_runs_everywhere(self):
         with tempfile.TemporaryDirectory() as tmp:
