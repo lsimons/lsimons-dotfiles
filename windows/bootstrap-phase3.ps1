@@ -114,6 +114,27 @@ foreach ($s in $releaseAgeSettings) {
 }
 
 # ---------------------------------------------------------------------------
+# Global mise lockfile (mirrors ensure_global_mise_lockfile in script/helpers.py)
+# ---------------------------------------------------------------------------
+
+# Records each global tool's exact version, URL and checksum (ccusage from
+# install-claude-settings.ps1 included) in ~/.config/mise/mise.lock. mise
+# creates a global lockfile only through `mise lock --global`; afterwards every
+# `mise use -g` / `mise upgrade` (topgrade's mise step) keeps it current. Locked
+# versions that still match their request are kept, so re-running is safe, and
+# a newly picked version still has to pass minimum_release_age. Only this
+# machine's platform is locked.
+$misePlatform = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'windows-arm64' } else { 'windows-x64' }
+Invoke-Step "mise lock --global --platform $misePlatform" {
+  mise lock --global --platform $misePlatform
+  if ($LASTEXITCODE -ne 0) {
+    Write-WarnMsg "mise lock --global failed (exit $LASTEXITCODE); global tools stay unlocked"
+  } else {
+    Write-Ok "global mise lockfile up to date"
+  }
+}
+
+# ---------------------------------------------------------------------------
 # Done
 # ---------------------------------------------------------------------------
 

@@ -826,18 +826,65 @@ def npm_uninstall_global(package):
 
 
 def mise_use(tool_spec):
-    """Run `mise use -g <tool_spec>`. Respects dry-run.
+    """Run `mise use -g <tool_spec>`, then make sure the global lockfile exists.
 
-    Returns True on success, False on failure.
+    Respects dry-run. Returns True on success, False on failure.
     """
     if _DRY_RUN:
         dry(f"would run: mise use -g {tool_spec}")
+        ensure_global_mise_lockfile()
         return True
     try:
         subprocess.run(["mise", "use", "-g", tool_spec], check=True)
-        return True
     except subprocess.CalledProcessError:
         return False
+    ensure_global_mise_lockfile()
+    return True
+
+
+MISE_GLOBAL_LOCKFILE = XDG_CONFIG_HOME / "mise" / "mise.lock"
+
+
+def mise_platform(system=None, machine=None):
+    """This machine in mise's lockfile platform names, e.g. `macos-arm64`."""
+    system = (system or SYSTEM).lower()
+    machine = (machine or platform_module.machine()).lower()
+    os_name = {"darwin": "macos"}.get(system, system)
+    arch = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64"}.get(machine, machine)
+    return f"{os_name}-{arch}"
+
+
+def ensure_global_mise_lockfile():
+    """Create ~/.config/mise/mise.lock with `mise lock --global` if it is missing.
+
+    The lockfile records each global tool's exact version, download URL and
+    checksum (for npm tools, the tarball integrity and dependency graph).
+    mise creates a global lockfile only through `mise lock --global`; once
+    it exists, mise keeps it up to date by itself: every `mise use -g`,
+    `mise install` and `mise upgrade` (topgrade's mise step) rewrites it
+    (the `lockfile` setting defaults to on). So this only has to run once.
+
+    It does not fight the version prefixes or minimum_release_age: `mise
+    lock` keeps locked versions that still match their request, and when
+    it does pick a version for a prefix, the release-age cutoff applies.
+
+    Only this machine's platform is locked: the file is per machine, and
+    every extra platform means downloading its artifacts for a checksum.
+    Failure only warns: the tools are installed either way.
+    Returns True when the lockfile exists (or would, in dry-run).
+    """
+    cmd = ["mise", "lock", "--global", "--platform", mise_platform()]
+    if MISE_GLOBAL_LOCKFILE.exists():
+        return True
+    if _DRY_RUN:
+        dry(f"would run: {' '.join(cmd)}")
+        return True
+    result = subprocess.run(cmd, check=False)
+    if result.returncode != 0:
+        warn(f"`{' '.join(cmd)}` failed; global mise tools stay unlocked")
+        return False
+    success(f"Created global mise lockfile {MISE_GLOBAL_LOCKFILE}")
+    return True
 
 
 def chmod(path, mode):

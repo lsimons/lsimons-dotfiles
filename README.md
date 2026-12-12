@@ -307,6 +307,18 @@ mise's npm tools do not live under one node version, so a node upgrade
 no longer strands them, and topgrade's `mise` step upgrades them within
 their prefixes.
 
+Global mise tools (these npm tools, node, python, fnox, ...) are also
+checksum-locked in `~/.config/mise/mise.lock`. mise only creates a global
+lockfile through `mise lock --global`, so `mise_use()` in
+`script/helpers.py` runs `mise lock --global --platform <this machine>`
+when the file is missing. After that mise keeps it current itself: every
+`mise use -g`, `mise install` and `mise upgrade` (topgrade's `mise` step)
+rewrites it. The lock keeps locked versions that still match their
+request, and a version it picks for a prefix still has to pass the 7-day
+`minimum_release_age`. `locked = true` is not set, so a tool missing from
+the lockfile still installs (and is then added). The file is per machine
+and not in this repository.
+
 Globals installed by hand get the same 7-day window: the `node` topic
 sets npm's `min-release-age=7` (days, in `~/.npmrc`) and pnpm's
 `minimum-release-age=10080` (minutes, in pnpm's global config), so

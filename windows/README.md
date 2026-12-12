@@ -136,6 +136,12 @@ cd ~\git\lsimons-dotfiles\windows
 Tools that are not yet available for Windows/ARM64 via mise will warn and be skipped.
 On x64 they all install.
 
+Phase 3 also sets npm's and pnpm's 7-day release-age window and finishes with
+`mise lock --global --platform windows-<arch>`, which checksum-locks every
+global mise tool (ccusage from phase 2 included) in `~/.config/mise/mise.lock`.
+From then on `mise use -g` and `mise upgrade` (topgrade) keep that file
+current.
+
 ### Personal machine variant
 
 The same scripts work on a real x64 workstation (verified 2026-09 on a fresh
