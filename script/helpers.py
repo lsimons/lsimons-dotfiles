@@ -1,6 +1,7 @@
 """Common helper functions for topic install scripts."""
 
 import argparse
+import hashlib
 import json
 import os
 import platform as platform_module
@@ -530,13 +531,30 @@ def _mise_install(tool):
     return mise_use(tool)
 
 
-def _linux_install(pacman=None, aur=None):
+def _linux_install(pacman=None, aur=None, pacman_repo=None):
     """Install an Arch package, preferring a repo copy over an AUR build.
 
     Both candidate names are checked against the repos first: Omarchy
     ships prebuilt copies of plenty of nominally-AUR packages, and taking
     one of those beats spending minutes on a source build.
+
+    `pacman_repo` names the one repository `pacman` must come from (one
+    whose signing key a topic pinned, such as [rex]). Then a copy in any
+    other repo, or an AUR build under the same name, is refused rather
+    than silently installed in its place.
     """
+    if pacman_repo:
+        if _DRY_RUN:
+            dry(f"would pacman -S {pacman_repo}/{pacman} (and refuse any other source)")
+            return True
+        repo = pacman_repo_of(pacman)
+        if repo != pacman_repo:
+            error(
+                f"{pacman} must come from the [{pacman_repo}] repository, "
+                f"but pacman resolves it to {repo or 'no repository'}; not installing it"
+            )
+            return False
+        return pacman_install(f"{repo}/{pacman}")
     for name in (pacman, aur):
         if not name:
             continue
@@ -558,6 +576,7 @@ def ensure_package(
     brew=None,
     cask=False,
     pacman=None,
+    pacman_repo=None,
     aur=None,
     apt=None,
     mise=None,
@@ -578,7 +597,8 @@ def ensure_package(
     carries few developer CLIs and old versions of those. A platform with
     neither has no package for `label`; that is an error unless `optional`
     is set, which downgrades it to a warning so a mostly-portable topic can
-    still install its config.
+    still install its config. `pacman_repo` pins `pacman` to one repository
+    with no AUR fallback (see `_linux_install`).
 
     Returns True when the package is present afterwards.
     """
@@ -603,7 +623,7 @@ def ensure_package(
             success(f"{label} already installed")
             return True
         info(f"Installing {label} via pacman/yay...")
-        installed = _linux_install(pacman=pacman, aur=aur)
+        installed = _linux_install(pacman=pacman, aur=aur, pacman_repo=pacman_repo)
     elif IS_DEBIAN and apt:
         if apt_is_installed(apt):
             success(f"{label} already installed")
@@ -645,6 +665,154 @@ def _no_package_for_platform(label, optional):
         return True
     error(f"No {manager} package configured for {label}")
     return False
+
+
+# --- Download integrity ---------------------------------------------------
+#
+# Anything fetched from upstream and then run, sourced or trusted is pinned
+# (THREAT-MODEL.md, W1 and P1): a git checkout to a commit SHA, a fetched
+# file to a SHA-256, a vendor signing key to its fingerprint. The pins carry
+# `# renovate:` comments so updates arrive as pull requests; see
+# renovate.json and README.md ("Pinned downloads").
+
+
+def sha256_hex(data):
+    """Lowercase hex SHA-256 of `data` (bytes)."""
+    return hashlib.sha256(data).hexdigest()
+
+
+def verify_sha256(data, expected, label):
+    """True if `data` hashes to `expected`; logs an error naming `label` if not."""
+    actual = sha256_hex(data)
+    if actual == expected.lower():
+        return True
+    error(f"SHA-256 mismatch for {label}: expected {expected}, got {actual}; not using it")
+    return False
+
+
+def openpgp_fingerprints(key_data):
+    """Primary-key fingerprints in OpenPGP key data (armored or binary).
+
+    Uses `gpg --show-keys`, which lists the keys without importing them
+    anywhere. Subkey fingerprints are skipped: what a pin names is the
+    primary key. Returns [] when gpg cannot parse the data or is missing.
+    """
+    try:
+        result = subprocess.run(
+            ["gpg", "--batch", "--with-colons", "--show-keys"],
+            input=key_data,
+            capture_output=True,
+            check=False,
+        )
+    except FileNotFoundError:
+        error("gpg not found; cannot check an OpenPGP key fingerprint")
+        return []
+    if result.returncode != 0:
+        return []
+    fingerprints = []
+    after_pub = False
+    for line in result.stdout.decode(errors="replace").splitlines():
+        fields = line.split(":")
+        if fields[0] == "pub":
+            after_pub = True
+        elif fields[0] == "fpr" and after_pub:
+            fingerprints.append(fields[9])
+            after_pub = False
+    return fingerprints
+
+
+def verify_fingerprints(key_data, expected, label):
+    """True if `key_data` holds exactly the primary keys in `expected`.
+
+    Exactly, not "includes": an extra key in a vendor's key file would be
+    trusted alongside the pinned one. Logs an error naming `label` if not.
+    """
+    found = openpgp_fingerprints(key_data)
+    if sorted(found) == sorted(expected):
+        return True
+    error(
+        f"{label} holds {found or 'no keys'}, expected exactly {list(expected)}; "
+        "not trusting it"
+    )
+    return False
+
+
+def _git(dest, *args, check=True):
+    return subprocess.run(
+        ["git", "-C", str(dest), *args], capture_output=True, text=True, check=check
+    )
+
+
+def _checkout_commit(dest, url, commit, depth=None):
+    """Fetch `commit` from `url` into `dest` and detach HEAD at it."""
+    fetch = ["fetch", "--quiet"]
+    if depth:
+        fetch.append(f"--depth={depth}")
+    _git(dest, *fetch, url, commit)
+    _git(dest, "-c", "advice.detachedHead=false", "checkout", "--quiet", "--detach", commit)
+    head = _git(dest, "rev-parse", "HEAD").stdout.strip()
+    if head != commit:
+        raise subprocess.CalledProcessError(1, "git rev-parse HEAD", output=head)
+
+
+def ensure_pinned_checkout(url, dest, commit, label, leave_branches=False):
+    """Make `dest` a git checkout of `url` at exactly `commit` (a full SHA).
+
+    A missing `dest` is created with a shallow fetch of that one commit.
+    GitHub serves any commit by SHA, and git checks every object against
+    its hash, so what lands is the pinned tree and nothing else. An
+    existing checkout at another commit is moved to the pin, unless it has
+    uncommitted changes to tracked files (warned about and left alone) or
+    `leave_branches` is set and it is on a branch, which is how a checkout
+    someone develops in looks. A detached HEAD is what this function
+    leaves behind, so that one is always moved.
+
+    Returns False when the checkout could not be made or verified.
+    """
+    dest = Path(dest)
+    if _DRY_RUN:
+        dry(f"would check out {url} at {commit} in {dest}")
+        return True
+
+    if not dest.exists():
+        info(f"Fetching {label} at {commit[:12]} into {dest}...")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            subprocess.run(["git", "init", "--quiet", str(dest)], check=True)
+            _checkout_commit(dest, url, commit, depth=1)
+        except (subprocess.CalledProcessError, FileNotFoundError) as exc:
+            error(f"Could not check out {label} at {commit}: {(getattr(exc, 'stderr', '') or exc)}")
+            shutil.rmtree(dest, ignore_errors=True)
+            return False
+        success(f"{label} checked out at pinned commit {commit[:12]}")
+        return True
+
+    if not (dest / ".git").exists():
+        error(f"{dest} exists but is not a git checkout; move it aside and re-run")
+        return False
+
+    head = _git(dest, "rev-parse", "HEAD", check=False).stdout.strip()
+    if head == commit:
+        success(f"{label} already at pinned commit {commit[:12]}")
+        return True
+
+    on_branch = _git(dest, "symbolic-ref", "--quiet", "HEAD", check=False).returncode == 0
+    if leave_branches and on_branch:
+        warn(f"{dest} is on a branch at {head[:12] or '?'}, not the pinned {commit[:12]}; leaving it alone")
+        return True
+    dirty = _git(dest, "status", "--porcelain", "--untracked-files=no", check=False).stdout.strip()
+    if dirty:
+        warn(f"{dest} has local changes; not moving it from {head[:12] or '?'} to the pinned {commit[:12]}")
+        return True
+
+    info(f"Moving {label} from {head[:12] or '?'} to pinned commit {commit[:12]}...")
+    try:
+        _checkout_commit(dest, url, commit)
+    except subprocess.CalledProcessError as exc:
+        error(f"Could not move {label} to {commit}: {(exc.stderr or exc.output or '').strip()}")
+        return False
+    success(f"{label} at pinned commit {commit[:12]}")
+    return True
 
 
 def sudo_write_file(path, content, mode="0644"):

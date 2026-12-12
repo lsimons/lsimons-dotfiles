@@ -43,6 +43,7 @@ from helpers import (
     info,
     is_dry_run,
     is_omarchy,
+    openpgp_fingerprints,
     parse_dry_run,
     run_cmd,
     success,
@@ -94,21 +95,7 @@ def key_is_trusted():
 
 def fingerprints_of(key_path):
     """Primary-key fingerprints in an OpenPGP key file, without importing it."""
-    result = run_cmd(
-        ["gpg", "--with-colons", "--show-keys", str(key_path)], check=False, capture_output=True
-    )
-    if result.returncode != 0:
-        return []
-    fingerprints = []
-    after_pub = False
-    for line in (result.stdout or "").splitlines():
-        fields = line.split(":")
-        if fields[0] == "pub":
-            after_pub = True
-        elif fields[0] == "fpr" and after_pub:
-            fingerprints.append(fields[9])
-            after_pub = False
-    return fingerprints
+    return openpgp_fingerprints(Path(key_path).read_bytes())
 
 
 def trust_signing_key():
@@ -235,7 +222,9 @@ def main():
         return 1
     if not configure_repo():
         return 1
-    if not ensure_package("Rex", pacman="rex", command="rex"):
+    # pacman_repo: only ever from the [rex] repo configured above, whose
+    # key is pinned; never an AUR build that happens to share the name.
+    if not ensure_package("Rex", pacman="rex", pacman_repo="rex", command="rex"):
         return 1
 
     tailscale = bool(get_remote_access_config().get("rex"))
