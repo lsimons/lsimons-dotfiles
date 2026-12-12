@@ -338,6 +338,43 @@ class MemexTests(unittest.TestCase):
     def test_arch_does_not_build_the_aur_package_of_the_same_name(self):
         self.assertFalse(hasattr(memex, "AUR_PACKAGE"))
 
+    def tap_cleanup(self, formula_installed, tapped, listed):
+        calls = []
+
+        def run(cmd, **kwargs):
+            calls.append(cmd)
+            if cmd == ["brew", "tap"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout="homebrew/core\n" + ("nicosuave/tap\n" if tapped else ""))
+            if cmd == ["brew", "list", "--full-name"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout=listed)
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+        with mock.patch.object(memex, "IS_MACOS", True), mock.patch.object(
+            memex, "command_exists", return_value=True
+        ), mock.patch.object(memex, "is_dry_run", return_value=False), mock.patch.object(
+            memex, "brew_is_installed", return_value=formula_installed
+        ), mock.patch.object(memex, "brew_uninstall", return_value=True) as uninstall, mock.patch.object(
+            memex, "run_cmd", side_effect=run
+        ), mock.patch.object(memex, "info"), mock.patch.object(memex, "success"), mock.patch.object(
+            memex, "warn"
+        ):
+            self.assertTrue(memex.remove_homebrew_tap())
+        return calls, uninstall
+
+    def test_macos_drops_the_tap_formula_and_untaps(self):
+        calls, uninstall = self.tap_cleanup(True, True, "git\njq\n")
+        uninstall.assert_called_once_with("nicosuave/tap/memex")
+        self.assertIn(["brew", "untap", "nicosuave/tap"], calls)
+
+    def test_a_tap_still_in_use_is_kept(self):
+        calls, _ = self.tap_cleanup(False, True, "nicosuave/tap/other\n")
+        self.assertNotIn(["brew", "untap", "nicosuave/tap"], calls)
+
+    def test_nothing_to_do_once_the_tap_is_gone(self):
+        calls, uninstall = self.tap_cleanup(False, False, "")
+        uninstall.assert_not_called()
+        self.assertEqual(calls, [["brew", "tap"]])
+
 
 class TerraformSignatureTests(unittest.TestCase):
     def setUp(self):

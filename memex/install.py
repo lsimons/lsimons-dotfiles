@@ -18,13 +18,14 @@ lsimons-skills repository (see `agents/README.md`), not installed by
 """
 
 import re
-import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "script"))
 from helpers import (
     IS_MACOS,
+    brew_is_installed,
+    brew_uninstall,
     command_exists,
     dry,
     ensure_package,
@@ -37,13 +38,19 @@ from helpers import (
     warn,
 )
 
+# No mise registry entry yet; upstream publishes linux/macos tarballs on
+# its GitHub releases, which mise's github backend installs directly, on
+# every platform and behind mise's 7-day minimum_release_age. On macOS this
+# replaces the third-party nicosuave/tap Homebrew tap, which had to be
+# marked trusted and so put the tap's Ruby code in every `brew` run; on
+# Arch it replaces the AUR package named `memex`, which is not tied to
+# this upstream.
+MISE_TOOL = "github:nicosuave/memex"
+
+# What earlier versions of this installer set up on macOS; removed again
+# by remove_homebrew_tap().
 TAP = "nicosuave/tap"
 FORMULA = "nicosuave/tap/memex"
-# No mise registry entry yet; upstream publishes linux/macos tarballs on
-# its GitHub releases, which mise's github backend installs directly.
-# Used on Arch too: the AUR package named `memex` is not tied to this
-# upstream, and yay would build whatever PKGBUILD holds that name.
-MISE_TOOL = "github:nicosuave/memex"
 
 HERDR_PLUGIN = "nicosuave/memex"
 HERDR_PLUGIN_ID = "nicosuave.memex"
@@ -55,31 +62,50 @@ HERDR_PLUGIN_ID = "nicosuave.memex"
 HERDR_PLUGIN_COMMIT = "e364e0899a66941d5657a4cdb333ff723a3099a1"
 
 
-def add_tap():
-    """Tap and trust nicosuave/tap.
+def remove_homebrew_tap():
+    """Drop the Homebrew memex formula and nicosuave/tap, if present.
 
-    Homebrew refuses to load untrusted third-party taps, so `brew trust`
-    is required before installing the formula.
+    Idempotent: each step checks first. The tap is only untapped when no
+    formula or cask from it is still installed, so anything else taken
+    from it by hand is left alone (with a warning). Returns False only
+    when the formula could not be uninstalled.
     """
-    try:
-        run_cmd(["brew", "tap", TAP])
-        run_cmd(["brew", "trust", "--tap", TAP])
+    if not IS_MACOS or not command_exists("brew"):
         return True
-    except subprocess.CalledProcessError:
-        error(f"Failed to tap {TAP}")
-        return False
+    if is_dry_run():
+        dry(f"would brew uninstall {FORMULA} and untap {TAP} if present and unused")
+        return True
+
+    if brew_is_installed(FORMULA):
+        info(f"Replacing the Homebrew {FORMULA} with mise's {MISE_TOOL}...")
+        if not brew_uninstall(FORMULA):
+            error(f"Failed to uninstall {FORMULA}")
+            return False
+
+    taps = run_cmd(["brew", "tap"], check=False, capture_output=True)
+    if TAP not in (taps.stdout or "").split():
+        return True
+    listed = run_cmd(["brew", "list", "--full-name"], check=False, capture_output=True)
+    if listed.returncode != 0:
+        warn(f"Could not list Homebrew packages; leaving {TAP} tapped")
+        return True
+    still_used = [name for name in (listed.stdout or "").split() if name.startswith(f"{TAP}/")]
+    if still_used:
+        warn(f"{TAP} still provides {', '.join(still_used)}; leaving it tapped")
+        return True
+    result = run_cmd(["brew", "untap", TAP], check=False, capture_output=True)
+    if result.returncode == 0:
+        success(f"Untapped {TAP}")
+    else:
+        warn(f"Failed to untap {TAP}: {(result.stderr or '').strip()}")
+    return True
 
 
 def install_memex():
-    """Install the memex CLI (Homebrew tap on macOS, mise elsewhere)."""
-    if command_exists("memex"):
-        success("memex already installed")
-        return True
-
-    if IS_MACOS and not is_dry_run() and not add_tap():
+    """Install the memex CLI with mise (see MISE_TOOL)."""
+    if not remove_homebrew_tap():
         return False
-
-    return ensure_package("memex", brew=FORMULA, mise=MISE_TOOL, command="memex")
+    return ensure_package("memex", mise=MISE_TOOL, command="memex")
 
 
 def herdr_plugin_commit():
