@@ -6,7 +6,63 @@
 # Meant for the host: claude-docker sessions commit unsigned by design.
 # ~/.local/bin/git-sign links here, which makes it `git sign`; see
 # claude-docker/install.py.
+#
+# The repository was written by a claude-docker session, so nothing in it
+# may decide what runs on the host or where the push goes:
+# - every git call runs with hooks and core.fsmonitor turned off and no
+#   pager (hostgit below);
+# - repo-local config (.git/config, config.worktree, anything they include)
+#   that could run a program, pick the signing key or program, or redirect
+#   the push makes the script refuse (check_local_config);
+# - the push goes to origin's same-named branch by explicit refspec, so
+#   push.default, remote.*.push and branch.*.merge can't send it elsewhere.
+# claude-docker already mounts .git/config read-only in the container; these
+# checks cover .git/hooks, refs, nested repositories and a workspace whose
+# .git/config it could not overlay, all of which the container can write.
 set -euo pipefail
+
+# --no-pager: core.pager and pager.* would run a program for `git log`.
+# -c settings reach git's child processes (GIT_CONFIG_PARAMETERS), so the
+# rebase's checkouts and a push's subprocesses get them too.
+hostgit() {
+  git --no-pager -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"
+}
+
+# Repo-local keys that run a program, choose the signing key or program, or
+# change where a push goes or how it connects. Matched case-insensitively
+# against `git config --list` output, which lowercases section and key names.
+UNSAFE_LOCAL_KEYS='^(core\.(fsmonitor|hookspath|sshcommand|pager|editor|askpass|gitproxy|alternaterefscommand|worktree)|sequence\.editor|pager\.|alias\.|gpg\.|user\.signingkey|commit\.gpgsign|include\.|includeif\.|url\.|remote\.[^=]*\.(pushurl|push|receivepack|uploadpack|proxy|vcs)|credential\.|http\.|protocol\.|filter\.|merge\.[^=]*\.driver|diff\.[^=]*\.(command|textconv)|ssh\.)'
+
+check_local_config() {
+  local unsafe
+  unsafe=$(hostgit config --list --show-scope \
+    | awk -F '\t' '$1 == "local" || $1 == "worktree" { print $2 }' \
+    | grep -iE "$UNSAFE_LOCAL_KEYS" || true)
+  if [ -n "$unsafe" ]; then
+    echo "git sign: refusing: repository config sets keys that could run code or redirect the push:" >&2
+    printf '  %s\n' "$unsafe" >&2
+    echo "git sign: a claude-docker session may have written them; check .git/config and remove them on the host" >&2
+    exit 1
+  fi
+}
+
+# origin's own URL, not `git remote get-url`: url.*.insteadOf from the
+# global config is the owner's, and get-url would hide what the repo says.
+check_origin_url() {
+  local url
+  if ! url=$(hostgit config --get remote.origin.url); then
+    echo "git sign: no remote named origin" >&2
+    exit 1
+  fi
+  case "$url" in
+    https://* | ssh://* | [A-Za-z0-9]*@[A-Za-z0-9]*:*) ;;
+    *)
+      echo "git sign: refusing to push to origin $url: expected an https://, ssh:// or user@host: URL" >&2
+      exit 1
+      ;;
+  esac
+  echo "git sign: origin is $url"
+}
 
 push=1
 if [ "${1:-}" = "--no-push" ]; then
@@ -15,22 +71,31 @@ if [ "${1:-}" = "--no-push" ]; then
 fi
 base_ref="${1:-origin/main}"
 
-branch=$(git symbolic-ref --short HEAD)
-if [ "$branch" = "main" ] || [ "$branch" = "master" ]; then
+check_local_config
+
+branch=$(hostgit symbolic-ref --short HEAD)
+# The push below goes to refs/heads/$branch on origin, so this guards the
+# destination, not just the local name.
+if [ "$branch" = "main" ] || [ "$branch" = "master" ] || [ "$branch" = "${base_ref#origin/}" ]; then
   echo "git sign: refusing to rewrite $branch" >&2
   exit 1
 fi
 
 # Without this, signed commits report %G? = N, same as unsigned ones.
-if [ -z "$(git config --get gpg.ssh.allowedSignersFile)" ]; then
+# check_local_config has refused a repo-local gpg.*, so this is the owner's.
+if [ -z "$(hostgit config --get gpg.ssh.allowedSignersFile)" ]; then
   echo "git sign: gpg.ssh.allowedSignersFile is not set; signatures can't be verified" >&2
   exit 1
 fi
 
+if [ "$push" = "1" ]; then
+  check_origin_url
+fi
+
 # No fetch on purpose: fetching would move origin/<branch> and weaken
 # --force-with-lease below.
-fork_point=$(git merge-base HEAD "$base_ref")
-if [ -z "$(git rev-list "$fork_point..HEAD")" ]; then
+fork_point=$(hostgit merge-base HEAD "$base_ref")
+if [ -z "$(hostgit rev-list "$fork_point..HEAD")" ]; then
   echo "git sign: no commits on $branch since $base_ref"
   exit 0
 fi
@@ -38,15 +103,15 @@ fi
 # Replay onto the fork point, not $base_ref, so the base never moves and
 # nothing can conflict. -f is required: without it git sees the branch as
 # up to date and signs nothing.
-if ! git rebase --force-rebase --gpg-sign "$fork_point"; then
+if ! hostgit rebase --force-rebase --gpg-sign "$fork_point"; then
   echo "git sign: rebase failed; run 'git rebase --abort' to get back" >&2
   exit 1
 fi
 
-git log --format='%h %G? %GS %s' "$fork_point..HEAD"
+hostgit log --format='%h %G? %GS %s' "$fork_point..HEAD"
 # Captured first rather than piped: with pipefail, grep -q exiting early
 # can SIGPIPE git log, fail the pipeline, and so skip this check.
-statuses=$(git log --format='%G?' "$fork_point..HEAD")
+statuses=$(hostgit log --format='%G?' "$fork_point..HEAD")
 if grep -qv '^G$' <<<"$statuses"; then
   echo "git sign: some commits lack a good signature (see above); not pushing" >&2
   exit 1
@@ -55,8 +120,12 @@ fi
 if [ "$push" = "0" ]; then
   exit 0
 fi
-if git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' >/dev/null 2>&1; then
-  git push --force-with-lease --force-if-includes
-else
-  git push --set-upstream origin HEAD
+# An explicit destination: the lease and --force-if-includes check it
+# against refs/remotes/origin/$branch, and a new branch gets its upstream.
+set_upstream=()
+if ! hostgit rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' >/dev/null 2>&1; then
+  set_upstream=(--set-upstream)
 fi
+hostgit push ${set_upstream[@]+"${set_upstream[@]}"} \
+  --force-with-lease="refs/heads/$branch" --force-if-includes \
+  origin "HEAD:refs/heads/$branch"

@@ -181,10 +181,19 @@ Deployment facts:
 - input: workspace files bind-mounted at `/workspaces`, including `mise.toml` (trusted inside the container
   via `MISE_TRUSTED_CONFIG_PATHS`, `MISE_YES`), commits the session makes
 - invariants:
-  - I17 `git sign` refuses to rewrite `main`/`master`, re-signs on the host, and pushes only when every commit
-    has a good signature, with `--force-with-lease --force-if-includes`. Enforced: `claude-docker/bin/git-sign.sh`.
+  - I17 `git sign` refuses to rewrite `main`/`master` or the base branch, re-signs on the host, and pushes only
+    when every commit has a good signature, to `origin HEAD:refs/heads/<branch>` with `--force-with-lease
+    --force-if-includes`. Enforced: `claude-docker/bin/git-sign.sh`.
+  - I26 Host tooling does not run repository-local configuration that a container session wrote: `git sign`
+    runs git with hooks and `core.fsmonitor` off and no pager, and refuses repo-local keys that run a program,
+    choose the signing key or redirect the push; interactive shells on a claude-docker machine export
+    `core.fsmonitor=false` as command-scope config for the prompt's `git status`; `claude-local` loads only
+    user settings. Enforced: `claude-docker/bin/git-sign.sh` `hostgit`, `check_local_config`,
+    `check_origin_url`; `claude-docker/rc.sh`.
   - I18 The volume-sync helper runs with no network, as the invoking uid, with the source volume read-only.
     Enforced: `claude-docker/bin/claude-docker-sync.sh` (`--network none`, `--user`, `:ro`).
+  - I27 The volume-sync helper copies only `-workspaces-*` project directories and skips `memory/` in any
+    letter case. Enforced: `claude-docker/bin/claude-docker-sync.sh` rsync filters.
   - I19 Container settings derive from `claude/settings.json.base`, not the live host settings, and apply
     the same deny-rule policy. Enforced: `claude-docker/install.py` `docker_settings`.
 - sinks: host bind mount of the workspace, `exec "$run_sh"` (`CLAUDE_DOCKER_RUN_SH`) in
