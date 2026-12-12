@@ -37,7 +37,13 @@ ignore_failures = ["containers"]
 # CLIs the topics install (ccusage, gemini, openspec, pi, agent-browser)
 # are mise npm tools, which the `mise` step upgrades within their pinned
 # versions and after mise's own minimum_release_age.
-disable = ["gem", "skills"]
+#
+# The `shell` step updates shell frameworks in place, Oh My Zsh and
+# Bash-it among them, to their upstream HEAD. Both are pinned to a commit
+# by their topic installers (code every new shell sources), and a pin
+# moves through a reviewed Renovate PR plus a re-run of install.py, not
+# a pull of whatever upstream pushed last.
+disable = ["gem", "skills", "shell"]
 
 # Never prompt "Retry? (y/N)" on a failed step; keep runs non-interactive.
 no_retry = true

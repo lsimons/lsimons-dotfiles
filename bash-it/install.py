@@ -2,12 +2,19 @@
 """Installation script for Bash-it"""
 
 import os
-import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'script'))
-from helpers import error, info, is_dry_run, parse_dry_run, run_cmd, success
+from helpers import ensure_pinned_checkout, info, parse_dry_run
+
+# Every interactive bash sources this checkout (bash-it/rc.bash), so it is
+# pinned to a commit and moved only when the pin changes (Renovate opens
+# the PR; see renovate.json). topgrade's `shell` step, which would run
+# `bash-it update`, is disabled in topgrade/topgrade.toml.
+BASH_IT_REPO = 'https://github.com/Bash-it/bash-it.git'
+# renovate: datasource=git-refs depName=Bash-it/bash-it packageName=https://github.com/Bash-it/bash-it currentValue=master
+BASH_IT_COMMIT = '0191fca5df3ee8528786af1cd70eef5f900b4410'
 
 
 def main():
@@ -17,22 +24,9 @@ def main():
     xdg_data = Path(os.environ.get('XDG_DATA_HOME', Path.home() / '.local/share'))
     bash_it_dir = xdg_data / 'bash-it'
 
-    if not is_dry_run() and bash_it_dir.exists():
-        success("Bash-it already installed")
-        return 0
-
-    try:
-        run_cmd(
-            ['git', 'clone', '--depth=1',
-             'https://github.com/Bash-it/bash-it.git',
-             str(bash_it_dir)],
-            check=True,
-        )
-        success("Bash-it installed")
-        return 0
-    except subprocess.CalledProcessError:
-        error("Failed to install Bash-it")
+    if not ensure_pinned_checkout(BASH_IT_REPO, bash_it_dir, BASH_IT_COMMIT, 'Bash-it'):
         return 1
+    return 0
 
 
 if __name__ == '__main__':
