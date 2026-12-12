@@ -3,13 +3,16 @@
 
 import json
 import os
+import platform
+import re
 import subprocess
 import sys
+import tempfile
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "script"))
 from helpers import (
-    IS_MACOS,
     SKILLS_DIR,
     ai_key_paths,
     command_exists,
@@ -26,6 +29,8 @@ from helpers import (
     render_agents_md,
     run_cmd,
     success,
+    verify_fingerprints,
+    verify_sha256,
     warn,
 )
 
@@ -33,9 +38,29 @@ from helpers import (
 # transcripts, then a scrollable viewer. Terminal scrollback is unreliable
 # for this because the TUI redraws progress boxes in place, so the
 # scrollback holds the residue rather than the conversation.
-CLAUDE_HISTORY_TAP = "raine/claude-history"
-CLAUDE_HISTORY_FORMULA = "raine/claude-history/claude-history"
-CLAUDE_HISTORY_AUR = "claude-history"
+#
+# Installed from upstream's GitHub release binaries through mise, on every
+# platform, which puts it behind mise's 7-day minimum_release_age like the
+# other CLI tools. It used to come from the third-party raine/claude-history
+# Homebrew tap, marked trusted, which makes the tap's Ruby code part of every
+# `brew` run, and on Arch from an AUR package that only shares the name.
+CLAUDE_HISTORY_MISE = "github:raine/claude-history"
+
+# Claude Code's native install, done here rather than by piping
+# https://claude.ai/install.sh into bash. Same steps as that script (find
+# the version, check the binary against the release manifest, run
+# `claude install`), plus the one it skips: the manifest's detached
+# signature is checked against Anthropic's release key, pinned by
+# fingerprint. Fingerprint source: "Binary integrity and code signing" in
+# https://code.claude.com/docs/en/setup (also the apt repository steps on
+# that page). Signed manifests exist from 2.1.89 on.
+CLAUDE_RELEASES_URL = "https://downloads.claude.ai/claude-code-releases"
+CLAUDE_KEY_URL = "https://downloads.claude.ai/keys/claude-code.asc"
+CLAUDE_KEY_FINGERPRINT = "31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE"
+CLAUDE_CHANNEL = "latest"
+CLAUDE_VERSIONS_DIR = Path.home() / ".local" / "share" / "claude" / "versions"
+CLAUDE_DOWNLOAD_DIR = Path.home() / ".claude" / "downloads"
+VERSION_PATTERN = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$")
 
 # ccusage powers the status line's monthly $ spend. Installed through
 # mise's npm backend so the 7-day minimum_release_age applies; the version
@@ -184,31 +209,143 @@ def install_mcp_servers(topic_dir):
 
 
 def install_claude_history():
-    """Install the claude-history TUI (Homebrew tap on macOS, AUR on Arch).
+    """Install the claude-history TUI with mise (see CLAUDE_HISTORY_MISE).
 
-    Homebrew refuses to load untrusted third-party taps, so `brew trust`
-    is required before installing the formula. Optional on both platforms:
-    it is a convenience TUI, not something the rest of the setup needs.
+    Optional: it is a convenience TUI, not something the rest of the setup
+    needs. Upstream publishes no linux-arm64 binary, so there it warns.
     """
-    if command_exists("claude-history"):
-        success("claude-history already installed")
-        return
-
-    if IS_MACOS and not is_dry_run():
-        try:
-            run_cmd(["brew", "tap", CLAUDE_HISTORY_TAP])
-            run_cmd(["brew", "trust", "--tap", CLAUDE_HISTORY_TAP])
-        except subprocess.CalledProcessError:
-            warn(f"Failed to tap {CLAUDE_HISTORY_TAP}; skipping claude-history")
-            return
-
     ensure_package(
         "claude-history",
-        brew=CLAUDE_HISTORY_FORMULA,
-        aur=CLAUDE_HISTORY_AUR,
+        mise=CLAUDE_HISTORY_MISE,
         command="claude-history",
         optional=True,
     )
+
+
+def claude_platform():
+    """The release platform name install.sh would pick, e.g. darwin-arm64."""
+    system = platform.system()
+    if system not in ("Darwin", "Linux"):
+        return None
+    machine = platform.machine().lower()
+    arch = {"x86_64": "x64", "amd64": "x64", "arm64": "arm64", "aarch64": "arm64"}.get(machine)
+    if arch is None:
+        return None
+    if system == "Darwin":
+        # An x64 shell under Rosetta on an Apple Silicon Mac gets the native build.
+        if arch == "x64":
+            translated = run_cmd(
+                ["sysctl", "-n", "sysctl.proc_translated"], check=False, capture_output=True
+            )
+            if (translated.stdout or "").strip() == "1":
+                arch = "arm64"
+        return f"darwin-{arch}"
+    if any(Path(f"/lib/libc.musl-{m}.so.1").exists() for m in ("x86_64", "aarch64")):
+        return f"linux-{arch}-musl"
+    return f"linux-{arch}"
+
+
+def fetch(url):
+    request = urllib.request.Request(url, headers={"User-Agent": "lsimons-dotfiles"})
+    with urllib.request.urlopen(request, timeout=300) as response:
+        return response.read()
+
+
+def manifest_signature_is_valid(manifest, signature, key):
+    """True if `signature` is a good signature on `manifest` by the pinned key.
+
+    The key is checked against CLAUDE_KEY_FINGERPRINT before use, imported
+    into a throwaway keyring (the user's own is never touched), and gpg's
+    VALIDSIG status line must name that fingerprint as the primary key.
+    """
+    if not verify_fingerprints(key, [CLAUDE_KEY_FINGERPRINT], CLAUDE_KEY_URL):
+        return False
+    with tempfile.TemporaryDirectory() as home:
+        home_path = Path(home)
+        manifest_path = home_path / "manifest.json"
+        signature_path = home_path / "manifest.json.sig"
+        manifest_path.write_bytes(manifest)
+        signature_path.write_bytes(signature)
+        gpg = ["gpg", "--batch", "--no-tty", "--homedir", home]
+        imported = subprocess.run([*gpg, "--import"], input=key, capture_output=True, check=False)
+        if imported.returncode != 0:
+            stderr = imported.stderr.decode(errors="replace").strip()
+            error(f"Could not import the Claude Code release key: {stderr}")
+            return False
+        verified = subprocess.run(
+            [*gpg, "--status-fd", "1", "--verify", str(signature_path), str(manifest_path)],
+            capture_output=True,
+            check=False,
+        )
+    if verified.returncode == 0:
+        for line in verified.stdout.decode(errors="replace").splitlines():
+            fields = line.split()
+            # [GNUPG:] VALIDSIG <signing key fpr> ... <primary key fpr>
+            if fields[:2] == ["[GNUPG:]", "VALIDSIG"] and fields[-1] == CLAUDE_KEY_FINGERPRINT:
+                return True
+    error("The Claude Code release manifest is not validly signed by the pinned release key")
+    return False
+
+
+def install_claude_code():
+    """Install or update Claude Code natively, verifying what it downloads.
+
+    Returns True when Claude Code is installed afterwards.
+    """
+    if is_dry_run():
+        dry(
+            f"would install the {CLAUDE_CHANNEL} Claude Code from {CLAUDE_RELEASES_URL}, "
+            f"checking its signed manifest against key {CLAUDE_KEY_FINGERPRINT}"
+        )
+        return True
+
+    release_platform = claude_platform()
+    if release_platform is None:
+        error(f"No Claude Code release for {platform.system()} {platform.machine()}")
+        return False
+
+    try:
+        version = fetch(f"{CLAUDE_RELEASES_URL}/{CLAUDE_CHANNEL}").decode().strip()
+        if not VERSION_PATTERN.match(version):
+            error(f"Unexpected Claude Code version from {CLAUDE_RELEASES_URL}/{CLAUDE_CHANNEL}: {version[:80]!r}")
+            return False
+        if (CLAUDE_VERSIONS_DIR / version).exists():
+            success(f"Claude Code {version} already installed")
+            return True
+
+        info(f"Downloading Claude Code {version} for {release_platform}...")
+        manifest = fetch(f"{CLAUDE_RELEASES_URL}/{version}/manifest.json")
+        signature = fetch(f"{CLAUDE_RELEASES_URL}/{version}/manifest.json.sig")
+        if not manifest_signature_is_valid(manifest, signature, fetch(CLAUDE_KEY_URL)):
+            return False
+        checksum = (
+            json.loads(manifest).get("platforms", {}).get(release_platform, {}).get("checksum", "")
+        )
+        if not re.fullmatch(r"[0-9a-f]{64}", checksum):
+            error(f"No checksum for {release_platform} in the Claude Code {version} manifest")
+            return False
+        binary = fetch(f"{CLAUDE_RELEASES_URL}/{version}/{release_platform}/claude")
+    except (OSError, ValueError) as exc:
+        error(f"Failed to download Claude Code: {exc}")
+        return False
+    if not verify_sha256(binary, checksum, f"Claude Code {version} ({release_platform})"):
+        return False
+
+    CLAUDE_DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    binary_path = CLAUDE_DOWNLOAD_DIR / f"claude-{version}-{release_platform}"
+    binary_path.write_bytes(binary)
+    binary_path.chmod(0o755)
+    try:
+        # Sets up ~/.local/bin/claude and the versions directory, as
+        # install.sh does with the binary it downloaded.
+        run_cmd([str(binary_path), "install"], check=True, cwd=str(CLAUDE_DOWNLOAD_DIR))
+    except subprocess.CalledProcessError:
+        error("`claude install` failed")
+        return False
+    finally:
+        binary_path.unlink(missing_ok=True)
+    success(f"Claude Code {version} installed (signed manifest verified)")
+    return True
 
 
 def main():
@@ -237,14 +374,11 @@ def main():
 
     write_settings(claude_dir, topic_dir)
 
-    info("Installing/updating Claude Code via official installer...")
-    try:
-        run_cmd(
-            ["bash", "-c", "curl -fsSL https://claude.ai/install.sh | bash"],
-            check=True,
-        )
-        success("Claude Code installed")
-    except subprocess.CalledProcessError:
+    info("Installing/updating Claude Code...")
+    # gpg checks the release manifest's signature; macOS does not ship it.
+    if not ensure_package("GnuPG", brew="gnupg", pacman="gnupg", apt="gnupg", command="gpg"):
+        return 1
+    if not install_claude_code():
         error("Failed to install Claude Code")
         return 1
 
