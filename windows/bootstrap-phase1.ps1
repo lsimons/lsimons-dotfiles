@@ -189,13 +189,33 @@ if (-not $SkipWinget) {
 # Scoop (non-elevated)
 # ---------------------------------------------------------------------------
 
+# Scoop's installer (install.ps1 from ScoopInstaller/Install), pinned to a
+# commit and to that file's SHA-256, instead of piping get.scoop.sh into
+# Invoke-Expression. Renovate bumps the commit; the SHA-256 is then updated
+# by hand, and script/verify_pins.py fails CI on the bump PR until it is.
+# renovate: datasource=git-refs depName=ScoopInstaller/Install packageName=https://github.com/ScoopInstaller/Install currentValue=master
+$ScoopInstallerCommit = 'e983215f03f87e63e341337fe106fb5fc9c35bd1'
+$ScoopInstallerSha256 = '4d2e09ddc6deba5268dc8125f5234c16327cc3f39b104172e91fe3838ac9c639'
+
 if (-not $SkipScoop) {
   Invoke-Step "Install Scoop (if not present)" {
     if (Get-Command scoop -ErrorAction SilentlyContinue) {
       Write-Ok "scoop already installed"
     } else {
       Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser -Force
-      Invoke-RestMethod -Uri 'https://get.scoop.sh' | Invoke-Expression
+      $installerUrl = "https://raw.githubusercontent.com/ScoopInstaller/Install/$ScoopInstallerCommit/install.ps1"
+      $installerPath = Join-Path $env:TEMP "scoop-install-$ScoopInstallerCommit.ps1"
+      Invoke-WebRequest -Uri $installerUrl -OutFile $installerPath -UseBasicParsing
+      $actualSha256 = (Get-FileHash -Path $installerPath -Algorithm SHA256).Hash.ToLowerInvariant()
+      if ($actualSha256 -ne $ScoopInstallerSha256) {
+        Remove-Item -Force $installerPath
+        throw "Scoop installer SHA-256 mismatch: expected $ScoopInstallerSha256, got $actualSha256 ($installerUrl)"
+      }
+      # Run the checked bytes the way `irm | iex` would have, so the
+      # execution policy plays no part.
+      $installerText = [IO.File]::ReadAllText($installerPath)
+      Remove-Item -Force $installerPath
+      & ([scriptblock]::Create($installerText))
       # Refresh PATH in current session
       $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' +
                   [Environment]::GetEnvironmentVariable('Path', 'Machine')
@@ -309,14 +329,27 @@ if (-not $SkipClaude) {
     if (Get-Command claude -ErrorAction SilentlyContinue) {
       Write-Ok "claude already installed"
     } else {
-      Invoke-RestMethod -Uri 'https://claude.ai/install.ps1' | Invoke-Expression
+      # Through WinGet, Anthropic's documented package, rather than piping
+      # https://claude.ai/install.ps1 into Invoke-Expression: winget checks
+      # the download against the SHA-256 in the reviewed winget-pkgs
+      # manifest, and the binary is Authenticode-signed by "Anthropic, PBC".
+      # WinGet installs do not auto-update; topgrade's winget step does it.
+      winget install --id Anthropic.ClaudeCode --exact --source winget `
+        --accept-package-agreements --accept-source-agreements --disable-interactivity
+      if ($LASTEXITCODE -ne 0) {
+        throw "winget install Anthropic.ClaudeCode failed with exit code $LASTEXITCODE"
+      }
+      $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' +
+                  [Environment]::GetEnvironmentVariable('Path', 'Machine')
       Write-Ok "claude installed --run 'claude' and '/login' to authenticate"
     }
   }
 
   Invoke-Step "Ensure ~\.local\bin is on the user PATH" {
-    # Claude Code's Windows installer drops the binary in %USERPROFILE%\.local\bin
-    # but doesn't update PATH. Add it for the user scope (persistent) and the
+    # Claude Code's native Windows installer (`claude install`, used by
+    # earlier versions of this script) drops the binary in
+    # %USERPROFILE%\.local\bin but doesn't update PATH. Kept for machines
+    # installed that way. Add it for the user scope (persistent) and the
     # current session (so subsequent steps can 'claude').
     $toAdd = Join-Path $env:USERPROFILE '.local\bin'
     $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')

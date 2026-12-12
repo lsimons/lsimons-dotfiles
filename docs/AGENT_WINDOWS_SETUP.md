@@ -89,12 +89,12 @@ Phase 1 does, in order:
 
 1. Enables `winget configure`
 2. Runs `winget configure --file packages.winget.yaml` — installs Git for Windows, GitHub CLI, 1Password + CLI, PowerShell 7, Windows Terminal, Zed, Pareto Security, Simplewall, and Vivaldi
-3. Installs Scoop (user-space, non-elevated)
+3. Installs Scoop (user-space, non-elevated) from its installer at a pinned commit, checked against a pinned SHA-256
 4. Runs `scoop import scoopfile.json` — installs the CLI toolchain (ripgrep, fzf, fd, bat, jq, yq, eza, zoxide, just, lazygit, micro, delta, starship, mise)
 5. Applies registry tweaks: dark mode, show hidden files, show file extensions, disable animations, distinct accent color (so you always know you're in the sandbox)
 6. Sets the wallpaper to a sandbox-distinct image
 7. Symlinks the PowerShell profile and Windows Terminal settings into the right places
-8. Installs Claude Code via `irm https://claude.ai/install.ps1 | iex`
+8. Installs Claude Code via `winget install Anthropic.ClaudeCode` (hash-checked by winget; not auto-updated, topgrade's winget step upgrades it)
 
 Phase 1 is fully unattended. No signed-in accounts required yet.
 
