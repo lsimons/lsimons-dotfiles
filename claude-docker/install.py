@@ -10,11 +10,8 @@ machines, and the AI VMs in particular, do not want.
 
 What it sets up:
 
-* checks the repository out at REPO_COMMIT in ~/git/sbp/claude-docker. An
-  existing checkout on a branch is left alone (it may be a feature branch
-  being worked on), with a warning when it is not at the pin; a detached
-  one is moved to the pin. claude-docker.sh refuses to run a checkout
-  that is not at the pin unless CLAUDE_DOCKER_ALLOW_UNPINNED=1;
+* clones the repository to ~/git/sbp/claude-docker, and leaves an existing
+  checkout alone (it may be on a feature branch);
 * links ~/.local/bin/claude-docker to claude-docker.sh here, a wrapper that
   runs the checkout's run.sh against the personal image below;
 * links ~/.local/bin/git-sign to git-sign.sh here, so `git sign` on the
@@ -48,7 +45,6 @@ from helpers import (
     XDG_CONFIG_HOME,
     command_exists,
     dry,
-    ensure_pinned_checkout,
     error,
     get_machine_config,
     info,
@@ -61,11 +57,6 @@ from helpers import (
 )
 
 REPO_URL = "https://github.com/schubergphilis/claude-docker.git"
-# The checkout is built into the base image and its run.sh runs on the host,
-# so it is pinned. Must match CLAUDE_DOCKER_COMMIT in bin/claude-docker.sh,
-# which refuses any other checkout; Renovate bumps both in one PR.
-# renovate: datasource=git-refs depName=schubergphilis/claude-docker packageName=https://github.com/schubergphilis/claude-docker currentValue=main
-REPO_COMMIT = "cb333272b6ca523d76ffb5382b519e4218d3fc1f"
 REPO_DIR = HOME / "git" / "sbp" / "claude-docker"
 COMMAND_LINK = HOME / ".local" / "bin" / "claude-docker"
 # In bin/, not the topic root: the shell rc files source every <topic>/*.sh
@@ -182,9 +173,23 @@ def docker_settings(base, machine_config):
 
 
 def clone_repo():
-    return ensure_pinned_checkout(
-        REPO_URL, REPO_DIR, REPO_COMMIT, "claude-docker", leave_branches=True
-    )
+    if (REPO_DIR / ".git").exists():
+        success(f"claude-docker already cloned: {REPO_DIR}")
+        return True
+    if REPO_DIR.exists():
+        error(f"{REPO_DIR} exists but is not a git checkout; move it aside and re-run")
+        return False
+    if is_dry_run():
+        dry(f"would run: git clone {REPO_URL} {REPO_DIR}")
+        return True
+    REPO_DIR.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        run_cmd(["git", "clone", REPO_URL, str(REPO_DIR)], check=True)
+    except subprocess.CalledProcessError:
+        error(f"Failed to clone {REPO_URL}")
+        return False
+    success(f"Cloned claude-docker to {REPO_DIR}")
+    return True
 
 
 def write_settings():
