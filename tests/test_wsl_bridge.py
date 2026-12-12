@@ -31,15 +31,45 @@ class WindowsExecutableLookupTests(unittest.TestCase):
         with mock.patch.object(onepassword.shutil, "which", return_value="/mnt/c/x/op.exe"):
             self.assertEqual(onepassword.find_windows_exe("op.exe"), Path("/mnt/c/x/op.exe"))
 
-    def test_falls_back_to_any_users_scoop_shims(self):
+    def test_falls_back_to_the_current_users_scoop_shims_only(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
             onepassword.shutil, "which", return_value=None
-        ), mock.patch.object(onepassword, "WINDOWS_USERS_DIR", Path(tmp)):
+        ), mock.patch.object(onepassword, "windows_user_profile", return_value=Path(tmp) / "me"):
+            # Another account's shim must never be picked up.
+            other = Path(tmp) / "other" / "scoop" / "shims" / "npiperelay.exe"
+            other.parent.mkdir(parents=True)
+            other.write_bytes(b"MZ")
             self.assertIsNone(onepassword.find_windows_exe("npiperelay.exe"))
-            shim = Path(tmp) / "leo" / "scoop" / "shims" / "npiperelay.exe"
+            shim = Path(tmp) / "me" / "scoop" / "shims" / "npiperelay.exe"
             shim.parent.mkdir(parents=True)
             shim.write_bytes(b"MZ")
             self.assertEqual(onepassword.find_windows_exe("npiperelay.exe"), shim)
+
+    def test_unresolvable_profile_finds_nothing(self):
+        with mock.patch.object(onepassword.shutil, "which", return_value=None), mock.patch.object(
+            onepassword, "windows_user_profile", return_value=None
+        ), mock.patch.object(onepassword, "warn"):
+            self.assertIsNone(onepassword.find_windows_exe("op.exe"))
+
+    def test_profile_is_cmd_exe_userprofile_through_wslpath(self):
+        def fake_run(argv, **kwargs):
+            if argv[0] == str(onepassword.WINDOWS_CMD):
+                self.assertEqual(argv[1:], ["/d", "/c", "echo", "%USERPROFILE%"])
+                return subprocess.CompletedProcess(argv, 0, stdout="C:\\Users\\me\r\n", stderr="")
+            self.assertEqual(argv, ["wslpath", "-u", "C:\\Users\\me"])
+            return subprocess.CompletedProcess(argv, 0, stdout="/mnt/c/Users/me\n", stderr="")
+
+        with mock.patch.object(onepassword.subprocess, "run", side_effect=fake_run):
+            self.assertEqual(onepassword.windows_user_profile(), Path("/mnt/c/Users/me"))
+
+    def test_unexpanded_userprofile_is_refused(self):
+        unexpanded = subprocess.CompletedProcess([], 0, stdout="%USERPROFILE%\r\n", stderr="")
+        with mock.patch.object(onepassword.subprocess, "run", return_value=unexpanded):
+            self.assertIsNone(onepassword.windows_user_profile())
+
+    def test_missing_cmd_exe_is_refused(self):
+        with mock.patch.object(onepassword.subprocess, "run", side_effect=FileNotFoundError):
+            self.assertIsNone(onepassword.windows_user_profile())
 
 
 class AgentBridgeTests(unittest.TestCase):
@@ -116,7 +146,7 @@ class OpWrapperTests(unittest.TestCase):
             self.assertTrue(onepassword.install_op_wrapper())
             wrapper = Path(tmp) / "bin" / "op"
             self.assertEqual(wrapper.stat().st_mode & 0o777, 0o755)
-            self.assertIn('exec "/mnt/c/Program Files/op.exe" "$@"', wrapper.read_text())
+            self.assertIn("exec '/mnt/c/Program Files/op.exe' \"$@\"", wrapper.read_text())
 
     def test_without_op_exe_the_caller_installs_the_linux_cli(self):
         with mock.patch.object(onepassword, "find_windows_exe", return_value=None), mock.patch.object(
