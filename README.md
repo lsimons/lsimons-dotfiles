@@ -627,8 +627,8 @@ every machine but leaves `tailscale up` to the user.
 
 - `docker` runs the `claude-docker/` topic. It checks out
   [claude-docker](https://github.com/schubergphilis/claude-docker) in
-  `~/git/sbp/claude-docker` at a pinned commit (an existing checkout on a
-  branch is left alone; see [Pinned downloads](#pinned-downloads)), links
+  `~/git/sbp/claude-docker` (not pinned: its upstream is trusted, see N4 in
+  [THREAT-MODEL.md](./THREAT-MODEL.md)), links
   `~/.local/bin/claude-docker` to `claude-docker/bin/claude-docker.sh`,
   `~/.local/bin/git-sign` to `claude-docker/bin/git-sign.sh` and
   `~/.local/bin/claude-docker-sync` to `claude-docker/bin/claude-docker-sync.sh`,
@@ -816,7 +816,7 @@ download host cannot change it unnoticed
 
 | What | Pin | Where |
 | --- | --- | --- |
-| Oh My Zsh, powerlevel10k, Bash-it, claude-docker | git commit, checked out detached and verified | `oh-my-zsh/`, `bash-it/`, `claude-docker/install.py` |
+| Oh My Zsh, powerlevel10k, Bash-it | git commit, checked out detached and verified | `oh-my-zsh/`, `bash-it/` |
 | Homebrew's `install.sh`, Scoop's `install.ps1` | git commit plus the file's SHA-256 | `script/install.py`, `windows/bootstrap-phase1.ps1` |
 | mise, GitHub CLI and 1Password apt keys, 1Password debsig key | key fingerprints, checked before anything is written | `script/install.py` `APT_REPOS` |
 | Claude Code (macOS, Linux) | release manifest signature, by the release key's fingerprint, then the binary's SHA-256 from it | `claude/install.py` |
@@ -836,11 +836,10 @@ the new hash, which that step prints, is filled in by hand.
 
 A merged pin reaches a machine on the next installer run. Checkouts
 the installer made are moved to the new commit; topgrade's `shell` step,
-which would pull Oh My Zsh and Bash-it to upstream HEAD, is disabled. A
-claude-docker checkout on a branch is left alone, and
-`claude-docker` refuses to run a checkout that is not at the pin unless
-`CLAUDE_DOCKER_ALLOW_UNPINNED=1` is set; rebuild the images after moving
-it.
+which would pull Oh My Zsh and Bash-it to upstream HEAD, is disabled.
+
+claude-docker is deliberately not pinned: the owner develops it and
+reviews what is upstream before each install (THREAT-MODEL.md N4).
 
 To report a vulnerability, use the "Report a vulnerability" button under
 this repository's Security tab on GitHub.
