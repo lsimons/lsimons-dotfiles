@@ -9,9 +9,13 @@
 # on either side (transcripts the container's 30-day cleanup removes stay on
 # the host), and a host file is only replaced by a newer copy of itself.
 # Container projects keep their -workspaces-<name> directory names, so they
-# never merge into a host project. Their memory/ directories are skipped:
-# auto-memory a container session wrote must not be loaded by host sessions
-# (claude-docker's docs/security.md, "Persistence").
+# never merge into a host project, and only those directories are copied: a
+# container session can create any directory in the volume, and one named
+# after a host project would put its transcripts where host sessions resume
+# them. Their memory/ directories are skipped in any letter case (the host
+# filesystem may not care): auto-memory a container session wrote must not
+# be loaded by host sessions (claude-docker's docs/security.md,
+# "Persistence").
 #
 # The destination can be overridden from the environment, e.g.
 # CLAUDE_DOCKER_SYNC_DEST=~/claude-docker-sessions to export elsewhere.
@@ -55,5 +59,7 @@ docker run --rm --network none \
   -v "$dest:/dest" \
   "$image" \
   -rt --omit-dir-times --update --itemize-changes \
-  --exclude '/*/memory/' \
+  --exclude '/*/[Mm][Ee][Mm][Oo][Rr][Yy]/' \
+  --include '/-workspaces-*/' \
+  --exclude '/*' \
   /src/projects/ /dest/

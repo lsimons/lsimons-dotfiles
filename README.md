@@ -581,9 +581,11 @@ every machine but leaves `tailscale up` to the user.
   container's session transcripts from the `claude-code-home` volume into
   `~/.claude/projects`, one way and without deleting anything, using a small
   `claude-docker-sync:local` image (alpine plus rsync, from
-  `claude-docker/sync-image/`). Container projects keep their
-  `-workspaces-<name>` names and their `memory/` directories are skipped, so
-  container auto-memory never reaches host sessions. Without a running docker
+  `claude-docker/sync-image/`). Only container projects are copied: they
+  keep their `-workspaces-<name>` names, any other directory in the volume
+  is skipped, and so are their `memory/` directories in any letter case, so
+  container transcripts never land in a host project and container
+  auto-memory never reaches host sessions. Without a running docker
   it warns and exits 0. uv, pnpm, cargo, Python
   and ruff are set to keep their bulk on the volume rather than on the
   slow workspace bind mount: `.venv` and `node_modules` hold symlinks,
@@ -599,10 +601,25 @@ every machine but leaves `tailscale up` to the user.
   upstream image as-is. The container commits unsigned; `git sign
   [--no-push] [<base>]` on the host re-signs every commit since the
   branch forked from `<base>` (default `origin/main`), checks each
-  signature, then pushes with `--force-with-lease`.
+  signature, then pushes to origin's branch of the same name with
+  `--force-with-lease`. The container can write the workspace, so `git
+  sign` runs git with hooks and `core.fsmonitor` off and no pager, refuses
+  a repository whose own config sets a key that runs a program, picks the
+  signing key or redirects the push (`gpg.*`, `core.sshCommand`, `url.*`,
+  `remote.*.pushurl`, includes, ...), refuses an origin that is not an
+  `https://`, `ssh://` or `user@host:` URL, and pushes with an explicit
+  `HEAD:refs/heads/<branch>` so no upstream or push refspec can send it to
+  `main`. On a machine with claude-docker installed, `claude-docker/rc.sh`
+  also exports `core.fsmonitor=false` as command-scope git config
+  (`GIT_CONFIG_COUNT`), because the shell prompts run `git status` in
+  whatever checkout you `cd` into.
 - `dockerByDefault` (requires `docker`) makes `claude` in an interactive
   shell run `claude-docker --gh --glab`, and adds `claude-local` for the
-  host install. Both are shell functions in `claude-docker/rc.sh`, active
+  host install. `claude-local` loads only user settings
+  (`--setting-sources user`): a project's `.claude/settings*.json` may have
+  been written by a container session, and would otherwise give the host
+  session its hooks and status line command; `command claude` runs the
+  host install with them. Both are shell functions in `claude-docker/rc.sh`, active
   while `~/.config/claude-docker/default-claude` exists; the installer
   writes that file, and removes it when the key is unset. Scripts that
   call `claude` still get the host install.
