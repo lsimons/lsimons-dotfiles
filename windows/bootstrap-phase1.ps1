@@ -387,11 +387,34 @@ Invoke-Step "Install PSWindowsUpdate module (enables topgrade Windows Update ste
 Invoke-Step "Create git workspace at $GitDir" {
   # Default is C:\git so paths don't contain a space (Windows homedirs
   # often do, e.g. 'C:\Users\Leo Simons\', which breaks some build tools).
-  if (-not (Test-Path $GitDir)) {
+  #
+  # A folder made at the root of C: inherits the root's ACL, which lets
+  # every Authenticated User modify it. Another local account could then
+  # plant git hooks or tasks in the repositories phase 2 clones here, so
+  # the workspace is restricted to you, SYSTEM and Administrators, with
+  # inheritance from the drive removed.
+  $me = [Security.Principal.WindowsIdentity]::GetCurrent().User
+  $administrators = New-Object Security.Principal.SecurityIdentifier('S-1-5-32-544')
+  if (-not (Test-Path -LiteralPath $GitDir)) {
     New-Item -ItemType Directory -Force -Path $GitDir | Out-Null
     Write-Ok "created $GitDir"
   } else {
+    # Another account may have made it first to keep write access to it.
+    # An Administrators-owned folder is fine: only an admin can make one.
+    $owner = (Get-Acl -LiteralPath $GitDir).GetOwner([Security.Principal.SecurityIdentifier])
+    if ($owner -ne $me -and $owner -ne $administrators) {
+      throw "$GitDir exists but is owned by $owner, not by you; move it aside (or pass -GitDir) and re-run"
+    }
     Write-Ok "$GitDir exists"
+  }
+  if ((Get-Acl -LiteralPath $GitDir).AreAccessRulesProtected) {
+    Write-Ok "$GitDir already has its own ACL (inheritance from the drive is off)"
+  } else {
+    & icacls.exe $GitDir /inheritance:r /grant:r "*$($me.Value):(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+      throw "icacls could not restrict $GitDir (exit code $LASTEXITCODE); if an admin made it, run this step once from an elevated shell"
+    }
+    Write-Ok "restricted $GitDir to you, SYSTEM and Administrators"
   }
 }
 
