@@ -11,8 +11,10 @@ enabled machine it:
 * writes and enables a systemd user unit that starts wayvnc with the
   desktop session, bound to this machine's Tailscale IPv4 address and
   nothing else. The address is looked up at start time, so the unit
-  survives the node being re-enrolled;
-* opens 5900/tcp in ufw for the tailnet's CGNAT range only;
+  survives the node being re-enrolled; with no address (tailscaled
+  down or logged out) the unit fails and retries rather than start;
+* opens 5900/tcp in ufw for the tailnet's CGNAT range arriving on
+  tailscale0 only, and deletes any earlier 5900 rule it added;
 * requires a login as the desktop user, checked by PAM against the
   system password, over RSA-AES (TigerVNC, RealVNC). macOS Screen
   Sharing does not work: it only asks for a password, never a user;
@@ -27,6 +29,9 @@ shared memory and encodes on the CPU, so it never touches the GPU buffer
 path that exhausted memory on snow. The tailnet is the first line of
 access control, which is why the bind address matters; the PAM login is
 the second.
+
+Turning `remoteAccess.wayvnc` off again stops and disables the unit,
+removes it and deletes this topic's ufw rules.
 
 Inspect or clear the VNC lockout with
 `faillock --dir ~/.local/state/wayvnc/faillock --user $USER [--reset]`.
@@ -51,14 +56,29 @@ from helpers import (
     run_cmd,
     success,
     sudo_write_file,
+    systemctl_disable,
     systemctl_enable,
     ufw_allow,
+    ufw_remove_stale,
     write_file,
 )
 
 PORT = 5900
-# Tailscale hands every node an address from this range.
+# Tailscale hands every node an address from this range. The source
+# range alone does not prove a packet came over the tailnet (tailscaled's
+# own CGNAT drop rule lets 100.115.92.0/23 through on other interfaces),
+# so the ufw rule is also bound to the tailscale interface.
 TAILNET_CIDR = "100.64.0.0/10"
+TAILNET_INTERFACE = "tailscale0"
+UFW_COMMENT = "wayvnc"
+
+# The shell half of ExecStart, as /bin/sh runs it. UNIT doubles each $.
+START_SCRIPT_SH = (
+    'addr="$(tailscale ip -4)"; '
+    'if [ -z "$addr" ]; then echo "wayvnc: no Tailscale IPv4 address; not starting" >&2; exit 1; fi; '
+    f'exec wayvnc "$addr" {PORT}'
+)
+START_SCRIPT = START_SCRIPT_SH.replace("$", "$$")
 
 UNIT_NAME = "wayvnc.service"
 UNIT_PATH = XDG_CONFIG_HOME / "systemd" / "user" / UNIT_NAME
@@ -71,8 +91,10 @@ PartOf=graphical-session.target
 
 [Service]
 # The tailnet address is looked up on every start; tailscaled may not be
-# up yet when the session starts, which Restart= covers.
-ExecStart=/bin/sh -c 'exec wayvnc "$(tailscale ip -4)" {PORT}'
+# up yet when the session starts, which Restart= covers. An empty answer
+# fails the start rather than give wayvnc no address to bind. ($$ is how
+# systemd spells a literal $ for the shell.)
+ExecStart=/bin/sh -c '{START_SCRIPT}'
 Restart=on-failure
 RestartSec=5s
 
@@ -229,13 +251,37 @@ def restart_unit():
     return True
 
 
+def teardown():
+    """Stop wayvnc and close 5900 again, now that the flag is off.
+
+    Only on a machine this topic set up, which the unit file shows; the
+    PAM policy and config stay, they do nothing without the unit.
+    Returns True on success.
+    """
+    if not UNIT_PATH.exists():
+        return True
+    info("remoteAccess.wayvnc is off; stopping wayvnc and closing port 5900 again")
+    ok = systemctl_disable(UNIT_NAME, user=True)
+    if is_dry_run():
+        dry(f"would remove {UNIT_PATH} and run: systemctl --user daemon-reload")
+    elif ok:
+        UNIT_PATH.unlink()
+        result = run_cmd(["systemctl", "--user", "daemon-reload"], check=False, capture_output=True)
+        if result.returncode != 0:
+            error(f"systemctl --user daemon-reload failed: {(result.stderr or '').strip()}")
+            ok = False
+        else:
+            success(f"Removed {UNIT_PATH}")
+    return ufw_remove_stale(PORT, "tcp", UFW_COMMENT, wanted=False) and ok
+
+
 def main():
     parse_dry_run()
 
     remote = get_remote_access_config()
     if not remote.get("wayvnc"):
         info("remoteAccess.wayvnc is not enabled for this machine; skipping wayvnc")
-        return 0
+        return 0 if teardown() else 1
 
     if not IS_ARCH:
         error("wayvnc hosting is only set up for Arch here")
@@ -255,7 +301,10 @@ def main():
         return 1
     if config_changed and not restart_unit():
         return 1
-    if not ufw_allow(PORT, "tcp", "wayvnc", from_cidr=TAILNET_CIDR):
+    if not ufw_allow(PORT, "tcp", UFW_COMMENT, from_cidr=TAILNET_CIDR, interface=TAILNET_INTERFACE):
+        return 1
+    # Includes the rule from before the interface binding.
+    if not ufw_remove_stale(PORT, "tcp", UFW_COMMENT, from_cidr=TAILNET_CIDR, interface=TAILNET_INTERFACE):
         return 1
 
     info(f"Connect a VNC viewer to this machine's tailnet name on port {PORT}; log in as your user")
