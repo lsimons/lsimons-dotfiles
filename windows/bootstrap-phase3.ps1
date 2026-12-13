@@ -66,7 +66,16 @@ $tools = @(
   'rust@latest',
   'ruby@latest',
   'java@temurin-21',
-  'uv@latest'
+  # uv comes from the github backend, not the registry's aqua backend. The
+  # aqua registry entry sets windows_arm_emulation, so on Windows ARM64 it
+  # installs the x86_64 build -- which then downloads x86_64 Pythons for
+  # `uv python install` -- although uv has shipped aarch64-pc-windows-msvc
+  # since 0.5.25. Trade-off: aqua requires an attestation signed by uv's
+  # release.yml; the github backend accepts any GitHub attestation from
+  # astral-sh/uv (including GitHub's own release attestation), and only
+  # requires one at all because of attestations_since. Every release from
+  # 0.11.10 on carries one.
+  'github:astral-sh/uv[attestations_since=0.11.10]@latest'
   # terraform: aqua backend resolves non-existent ARM64 version (404)
   # awscli:    aqua backend explicitly unsupported on windows/arm64
   # azure-cli: requires Visual C++ build tools, fails on ARM64
@@ -91,6 +100,32 @@ foreach ($tool in $tools) {
     } else {
       Write-Ok "$tool installed"
     }
+  }
+}
+
+# Machines bootstrapped before uv moved to the github backend still request
+# the registry's `uv` (aqua) globally. Both put uv.exe on PATH, so drop the
+# old request once the github one is in place. Its installs stay until
+# `mise prune` (one may still be pinned by a project).
+Invoke-Step "Remove the registry (aqua) uv from the global config" {
+  # `mise ls uv` would also match github:astral-sh/uv, so look for a tool
+  # named exactly `uv`. Run from the home directory: a project config that
+  # pins a tool hides that tool from `mise ls --global`.
+  Push-Location $env:USERPROFILE
+  try {
+    $globalTools = mise ls --global --json 2>$null | ConvertFrom-Json
+  } finally {
+    Pop-Location
+  }
+  if ($globalTools.PSObject.Properties.Name -notcontains 'uv') {
+    Write-Ok "no registry uv in the global config"
+    return
+  }
+  mise unuse --global uv
+  if ($LASTEXITCODE -ne 0) {
+    Write-WarnMsg "mise unuse --global uv failed (exit $LASTEXITCODE); two uv installs may be on PATH"
+  } else {
+    Write-Ok "removed the registry uv; github:astral-sh/uv replaces it"
   }
 }
 

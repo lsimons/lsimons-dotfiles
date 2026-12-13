@@ -136,6 +136,18 @@ cd ~\git\lsimons-dotfiles\windows
 Tools that are not yet available for Windows/ARM64 via mise will warn and be skipped.
 On x64 they all install.
 
+uv comes from mise's github backend (`github:astral-sh/uv`), not the
+registry's aqua backend. The aqua registry entry sets
+`windows_arm_emulation`, so on ARM64 it installs uv's x86_64 build, which
+is about 2x slower to start and 3x slower to resolve here, and which picks
+x86_64 Pythons for `uv python install`. The native uv picks aarch64
+Pythons; ask for `cpython-3.13-windows-x86_64` (for example) when a
+project needs wheels that have no `win_arm64` build. The cost: aqua
+requires an attestation signed by uv's `release.yml`, while the github
+backend accepts any GitHub attestation from `astral-sh/uv`, and requires
+one only because phase 3 sets `attestations_since`. Phase 3 also removes
+an older `uv` (aqua) request from the global config.
+
 Like the `node/` topic on macOS and Linux, phase 3 pins node to 24, the
 last major that bundles corepack, and enables pnpm through corepack at the
 version `node/install.py` pins. It also sets npm's and pnpm's 7-day

@@ -255,6 +255,13 @@ class NpmToolTests(unittest.TestCase):
             [{"datasource": "npm", "depName": "pnpm", "currentValue": module.PNPM_VERSION}],
         )
 
+    def test_windows_uv_requires_github_attestations(self):
+        """The github backend installs an unattested release silently unless told not to."""
+        phase3 = (REPO_ROOT / "windows/bootstrap-phase3.ps1").read_text()
+        specs = re.findall(r"'([^'\s]*astral-sh/uv[^'\s]*)'", phase3)
+        self.assertEqual(specs, ["github:astral-sh/uv[attestations_since=0.11.10]@latest"])
+        self.assertNotRegex(phase3, r"'uv@", "the aqua uv installs x86_64 on Windows ARM64")
+
     def test_windows_pnpm_pin_matches_node_install_and_renovate_tracks_it(self):
         """windows/bootstrap-phase3.ps1 enables the same corepack pnpm as node/install.py."""
         module = load_module("node_install_test", REPO_ROOT / "node/install.py")
