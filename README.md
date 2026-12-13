@@ -104,10 +104,12 @@ recognised through `ID_LIKE` in `/etc/os-release`.
 Nothing to prepare on Ubuntu 24.04 or newer, whose `python3` (3.12) is
 new enough. On an older release, install a 3.11+ `python3` first (Ubuntu 22.04
 ships 3.10, which is too old). Run the common steps. The bootstrap adds the
-vendor apt repositories for mise, GitHub CLI and 1Password, which
+vendor apt repositories for mise, GitHub CLI, 1Password and Tailscale, which
 Ubuntu's archive lacks or ships stale; the remaining developer CLIs come
 from mise. Desktop topics (fonts, Ghostty, Zed, Vivaldi) install on a
-desktop session and are skipped on a server or under WSL.
+desktop session and are skipped on a server or under WSL. Ghostty and
+Iosevka come from Ubuntu's archive (26.04 and newer), Vivaldi from
+Vivaldi's apt repository, and Zed from Zed Industries' snap.
 
 ### Windows 11 + WSL2
 
@@ -184,8 +186,8 @@ The installation script (`./script/install.py`) will:
 | `glab/` | GitLab CLI (`glab`) |
 | `go/` | Go (via mise) |
 | `gnu-tools/` | GNU sed (`gsed`) and `watch`. **macOS only** — Linux already has both |
-| `ghostty/` | Ghostty terminal (no aarch64 Linux build — config only there) |
-| `git/` | Git + credential helpers (`gh` for GitHub, `glab` per GitLab host, Git Credential Manager for Azure DevOps where packaged), git-filter-repo, Git LFS (installed and initialized) |
+| `ghostty/` | Ghostty terminal (Ubuntu's archive from 26.04; no aarch64 build on Arch — config only there) |
+| `git/` | Git + credential helpers (`gh` for GitHub, `glab` per GitLab host, Git Credential Manager for Azure DevOps: Homebrew, AUR, or upstream's release through mise on Debian/Ubuntu), git-filter-repo, Git LFS (installed and initialized) |
 | `herdr/` | herdr terminal agent multiplexer + LSD Warm Light theme |
 | `jdk/` | OpenJDK (via mise) |
 | `jq/` | jq JSON processor (used by the Claude statusline) |
@@ -200,7 +202,7 @@ The installation script (`./script/install.py`) will:
 | `pi-coding-agent/` | pi-coding-agent (mise npm tool; settings, LSD Warm themes, git-config-ai routing; `pi update` runs `mise upgrade`) |
 | `postgres/` | PostgreSQL 16 client, keg-only and **not linked** (a project puts `/opt/homebrew/opt/postgresql@16/bin` on its own PATH). **macOS only** |
 | `python/` | Python (via mise) + XDG config |
-| `quarto/` | Quarto (Homebrew cask; `quarto-cli-bin` from the AUR) |
+| `quarto/` | Quarto (Homebrew cask; `quarto-cli-bin` from the AUR; upstream's release through mise on Debian/Ubuntu) |
 | `rex/` | [Rex](https://superlogical.com) personal server on Omarchy (the signed `[rex]` pacman repo) and Ubuntu Desktop (Superlogical's apt repository, snapshot suite, pinned so Ubuntu's unrelated Perl `rex` never wins), `rex.socket` + `rex.service` as user units, lingering on. Serving it on the tailnet is **opt-in per machine** via `remoteAccess.rex`. macOS GUI not set up yet. In any Rex terminal or SSH session used from another machine, `zed PATH` opens Zed on that machine over SSH (see Remote access) |
 | `ruby/` | Ruby (via mise) |
 | `rust/` | Rust (via mise) + CARGO_HOME |
@@ -209,7 +211,7 @@ The installation script (`./script/install.py`) will:
 | `ssh/` | SSH configuration (post-quantum warning, 1Password agent, agent forwarding to my own SSH hosts), and on Linux an `ssh-agent` systemd user unit holding the AI signing key; `ssh-add-ai` loads it by passphrase from a remote (SSH or Rex) session |
 | `sshd/` | OpenSSH server: `authorized_keys` from the machine config, keys-only login, port 22 in ufw. On macOS it writes `authorized_keys` and turns off password login; Remote Login itself stays a System Settings choice. **Opt-in per machine** via `remoteAccess.sshd` |
 | `swiftdialog/` | swiftDialog (via Homebrew cask; skipped if already present, e.g. via MDM). **macOS only** |
-| `tailscale/` | Tailscale (Homebrew cask on macOS, `tailscale` + `tailscaled` on Arch). Joining the tailnet stays manual |
+| `tailscale/` | Tailscale (Homebrew cask on macOS, `tailscale` + `tailscaled` on Arch, Tailscale's apt repository on Debian/Ubuntu). Joining the tailnet stays manual |
 | `terminal/` | macOS Terminal.app "LSD Warm Light" profile (mirrors Ghostty). **macOS only** |
 | `terraform/` | tfenv and Terraform |
 | `timeout/` | `timeout` command for macOS (via the `aisk/tap` Homebrew tap). **macOS only** — Linux coreutils already has it |
@@ -217,10 +219,10 @@ The installation script (`./script/install.py`) will:
 | `toolbelt/` | CLI toolbelt via mise: ripgrep, fd, bat, yq, ast-grep, shellcheck, shfmt, hyperfine, typst, pandoc, cloudflared, age; plus socat and tokei from the platform package manager |
 | `topgrade/` | topgrade (automated updates) |
 | `uv/` | uv (Python package manager) |
-| `vivaldi/` | Vivaldi Browser (no aarch64 Linux build) |
+| `vivaldi/` | Vivaldi Browser (Vivaldi's apt repository on Debian/Ubuntu, which the package then maintains itself; no aarch64 build on Arch) |
 | `wayvnc/` | wayvnc remote desktop for a Hyprland session (skipped off Arch), bound to the machine's Tailscale address, with a PAM login and lockout, as a systemd user unit plus a tailnet-only ufw rule. **Opt-in per machine** via `remoteAccess.wayvnc`; Linux desktop only |
 | `wordpress/` | WordPress shell environment |
-| `zed/` | Zed editor (`zeditor` on Linux, plus `~/.local/bin/zed` running it so `zed` works there too; no aarch64 build — config only there) |
+| `zed/` | Zed editor (`zeditor` on Arch, plus `~/.local/bin/zed` running it so `zed` works there too; no aarch64 build — config only there. Zed Industries' classic snap on Debian/Ubuntu, which is `zed` already) |
 | `zsh/` | ZSH itself (Arch has no zsh by default) and its directories |
 
 ## For AI Agents
@@ -287,7 +289,9 @@ ensure_package("Ghostty", brew="ghostty", cask=True, pacman="ghostty",
 Debian and Ubuntu package well; `mise=` names a tool in the mise
 registry (or a `github:owner/repo` release) and is the fallback wherever
 no native name is given, which on Ubuntu is most developer CLIs.
-`optional=True` turns "no package for this platform" and "the install
+`snap=` (plus `snap_classic=True` for classic confinement) is Debian and
+Ubuntu's choice for a desktop app with no apt package but a snap from its
+own vendor; Zed is the one user. `optional=True` turns "no package for this platform" and "the install
 failed" into warnings, which is how the topics for software with no
 aarch64 Linux build — Ghostty, Zed, Vivaldi, Quarto — avoid failing the
 whole run.
@@ -579,8 +583,8 @@ Both CLIs keep their token in the system keyring where one is reachable
 (macOS Keychain, Secret Service on Linux) and fall back to a mode-0600
 config file on a headless box. Azure DevOps is the exception: it needs
 Entra ID OAuth, so `dev.azure.com` is scoped to Git Credential Manager,
-written only where GCM is installed (Homebrew, AUR; Debian has no
-package), with `credentialStore = secretservice` on Linux because GCM
+written only where GCM is installed (Homebrew, AUR; mise on Debian and
+Ubuntu, which have no package), with `credentialStore = secretservice` on Linux because GCM
 refuses to run there without a store named.
 
 ### Rancher Desktop (`docker`)
@@ -942,7 +946,8 @@ download host cannot change it unnoticed
 | --- | --- | --- |
 | Oh My Zsh, powerlevel10k, Bash-it | git commit, checked out detached and verified | `oh-my-zsh/`, `bash-it/` |
 | Homebrew's `install.sh`, Scoop's `install.ps1` | git commit plus the file's SHA-256 | `script/install.py`, `windows/bootstrap-phase1.ps1` |
-| mise, GitHub CLI and 1Password apt keys, 1Password debsig key | key fingerprints, checked before anything is written | `script/install.py` `APT_REPOS` |
+| mise, GitHub CLI, 1Password and Tailscale apt keys, 1Password debsig key | key fingerprints, checked before anything is written | `script/install.py` `APT_REPOS` |
+| Vivaldi apt key | key fingerprint, checked before anything is written (expires 2027-02-07; see the comment there) | `vivaldi/install.py` |
 | Claude Code (macOS, Linux) | release manifest signature, by the release key's fingerprint, then the binary's SHA-256 from it | `claude/install.py` |
 | Claude Code (Windows) | WinGet `Anthropic.ClaudeCode` (hash in the winget-pkgs manifest) | `windows/bootstrap-phase1.ps1` |
 | Terraform | version, plus tfenv's `use-gpgv` signature check against HashiCorp's key fingerprint | `terraform/install.py` |
