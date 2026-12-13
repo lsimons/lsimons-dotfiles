@@ -4,7 +4,7 @@
 # and exits 10 when there is nothing remote to do (the Rex app is on this
 # machine), in which case the real zed runs. Elsewhere `zed` is left
 # alone.
-if [ -n "${REX_SESSION:-}" ] || [ -n "${SSH_CONNECTION:-}" ]; then
+if [ -n "${REX_BLOCK:-}" ] || [ -n "${SSH_CONNECTION:-}" ]; then
   zed() {
     local rc
     python3 "$HOME/.dotfiles/rex/zed_remote.py" "$@"

@@ -78,15 +78,17 @@ class ZedUrlTests(unittest.TestCase):
 
 
 class MainTests(unittest.TestCase):
-    def run_main(self, argv, clients, owner="remote", env=None, actions=("client.url.open",)):
-        env = {"REX_SESSION": SESSION, "REX_BLOCK": "block:1"} if env is None else env
+    def run_main(
+        self, argv, clients, owner="remote", env=None, actions=("client.url.open",), block_session=SESSION
+    ):
+        env = {"REX_BLOCK": "block:1"} if env is None else env
 
         def rex_json(*args):
             if args[:2] == ("client", "ls"):
                 return {"clients": clients}
             if args[:2] == ("client", "inspect"):
                 return {"actions": [{"name": name} for name in actions]}
-            return {"block": {"owner": owner}}
+            return {"session_id": block_session, "block": {"owner": owner}}
 
         ok = mock.Mock(returncode=0, stderr="")
         with mock.patch.dict(zed_remote.os.environ, env, clear=True), mock.patch.object(
@@ -151,9 +153,22 @@ class MainTests(unittest.TestCase):
         run.assert_not_called()
 
     def test_a_local_rex_app_wins_over_an_inherited_ssh_session(self):
-        env = {"REX_SESSION": SESSION, "REX_BLOCK": "block:1", "SSH_CONNECTION": "192.0.2.10 51000 192.0.2.20 22"}
+        env = {"REX_BLOCK": "block:1", "SSH_CONNECTION": "192.0.2.10 51000 192.0.2.20 22"}
         code, _ = self.run_main(["a"], [LOCAL], owner="local", env=env)
         self.assertEqual(code, zed_remote.EXIT_LOCAL)
+
+    def test_older_rex_without_a_block_session_falls_back_to_rex_session(self):
+        env = {"REX_SESSION": SESSION, "REX_BLOCK": "block:1"}
+        code, run = self.run_main(["a"], [REMOTE], env=env, block_session=None)
+        self.assertEqual(code, 0)
+        self.assertEqual(run.call_args.args[0][-1], "url=zed://ssh/host/work/a")
+
+    def test_no_session_anywhere_is_an_error(self):
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            code, run = self.run_main(["a"], [REMOTE], block_session=None)
+        self.assertEqual(code, zed_remote.EXIT_ERROR)
+        run.assert_not_called()
 
 
 if __name__ == "__main__":

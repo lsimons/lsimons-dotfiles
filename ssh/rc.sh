@@ -31,7 +31,7 @@ fi
 # the first signed commit to discover it.
 #
 # Not attempted in remote sessions: over SSH ($SSH_CONNECTION) or in a Rex
-# terminal ($REX_SESSION, which Rex sets in every terminal it starts). The
+# terminal ($REX_BLOCK, which Rex sets in every terminal it starts). The
 # 1Password approval dialog opens on the machine's own screen, where
 # nobody remote can see it; over SSH `op read` used to block the login
 # prompt outright. A remote session instead gets a one-line hint to run
@@ -73,7 +73,7 @@ _dotfiles_ssh_askpass_ai="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/ssh-askpass
 _dotfiles_ai_key=$(awk '/^IdentityFile /{print $2; exit}' "$HOME/.ssh/config.ai" 2>/dev/null)
 
 _dotfiles_remote_session=""
-if [ -n "${SSH_CONNECTION:-}" ] || [ -n "${REX_SESSION:-}" ]; then
+if [ -n "${SSH_CONNECTION:-}" ] || [ -n "${REX_BLOCK:-}" ]; then
   _dotfiles_remote_session=1
 fi
 

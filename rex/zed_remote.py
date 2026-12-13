@@ -119,13 +119,18 @@ def zed_url(host, path, cwd):
 
 
 def main(argv):
-    session_id = os.environ.get("REX_SESSION")
+    # Rex sets REX_BLOCK in every terminal. Newer builds no longer set
+    # REX_SESSION; `rex block inspect` reports the block's session instead.
     block_id = os.environ.get("REX_BLOCK")
     ssh_from = ssh_client_address()
-    if session_id and block_id:
+    if block_id:
         try:
             clients = rex_json("client", "ls").get("clients", [])
-            owner_id = rex_json("block", "inspect", block_id).get("block", {}).get("owner")
+            block_info = rex_json("block", "inspect", block_id)
+            owner_id = block_info.get("block", {}).get("owner")
+            session_id = block_info.get("session_id") or os.environ.get("REX_SESSION")
+            if not session_id:
+                raise RexError(f"rex block inspect {block_id} did not report a session")
             client = pick_client(clients, owner_id, session_id)
         except RexError as exc:
             print(f"zed: {exc}", file=sys.stderr)
