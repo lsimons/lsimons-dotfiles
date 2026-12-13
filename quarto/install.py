@@ -14,13 +14,16 @@ def main():
 
     # macOS: a cask whose pkg installer requires sudo; brew will prompt
     # for the password interactively.
-    # Linux: quarto-cli-bin repackages upstream's x86_64 tarball, so it is
+    # Arch: quarto-cli-bin repackages upstream's x86_64 tarball, so it is
     # optional — there is nothing to install on aarch64.
+    # Debian/Ubuntu: no package; mise's github backend installs upstream's
+    # release tarball (amd64 and arm64).
     if not ensure_package(
         "Quarto",
         brew="quarto",
         cask=True,
         aur="quarto-cli-bin",
+        mise="github:quarto-dev/quarto-cli",
         command="quarto",
         optional=True,
     ):

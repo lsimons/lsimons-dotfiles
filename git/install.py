@@ -67,8 +67,8 @@ EDITOR_FALLBACK = "vim"
 #
 # Git Credential Manager is kept only for Azure DevOps, which does Entra
 # ID OAuth that neither CLI can do. It is scoped to dev.azure.com and
-# only written when the binary is installed (Homebrew cask, AUR; Debian
-# and Ubuntu have no package). On Linux GCM also needs a credential
+# only written when the binary is installed (Homebrew cask, AUR, and on
+# Debian/Ubuntu upstream's release tarball through mise). On Linux GCM also needs a credential
 # store named explicitly or it fails every call with "No credential
 # store has been selected"; the freedesktop Secret Service is the one
 # that shares the keyring gh and glab already use.
@@ -318,9 +318,10 @@ def main():
     if not ensure_package("Git", brew="git", pacman="git", apt="git"):
         return 1
 
-    # Optional: only Azure DevOps needs git-credential-manager, and
-    # Debian/Ubuntu have no package for it at all (the AUR build pulls in
-    # the whole .NET runtime). generate_config() below writes the Azure
+    # Optional: only Azure DevOps needs git-credential-manager (the AUR
+    # build pulls in the whole .NET runtime). Debian/Ubuntu have no
+    # package, so mise installs upstream's self-contained release
+    # tarball there. generate_config() below writes the Azure
     # helper only when GCM is present, which is why the config is written
     # after this step rather than before.
     if not ensure_package(
@@ -328,6 +329,7 @@ def main():
         brew="git-credential-manager",
         cask=True,
         aur="git-credential-manager",
+        mise="github:git-ecosystem/git-credential-manager",
         command="git-credential-manager",
         optional=True,
     ):

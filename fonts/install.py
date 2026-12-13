@@ -11,11 +11,11 @@ from helpers import ensure_package, error, info, parse_dry_run
 # and renames these: Homebrew's font-lilex + font-lilex-nerd-font are one
 # ttf-lilex-nerd package, and there is no aarch64 build of Iosevka in the
 # repos, so it is left to fontconfig's fallbacks rather than failing the
-# run. Debian/Ubuntu package neither Iosevka nor Lilex at all, which makes
-# Lilex optional too.
+# run. Debian/Ubuntu package Iosevka (fonts-iosevka, universe) but not
+# Lilex at all, which makes Lilex optional too.
 FONTS = [
     ("Cascadia Code", "font-cascadia-code", "ttf-cascadia-code", "fonts-cascadia-code", False),
-    ("Iosevka", "font-iosevka", "otf-iosevka", None, True),
+    ("Iosevka", "font-iosevka", "otf-iosevka", "fonts-iosevka", True),
     ("JetBrains Mono", "font-jetbrains-mono", "ttf-jetbrains-mono", "fonts-jetbrains-mono", False),
     ("Lilex", "font-lilex", "ttf-lilex-nerd", None, True),
     ("Lilex Nerd Font", "font-lilex-nerd-font", "ttf-lilex-nerd", None, True),
