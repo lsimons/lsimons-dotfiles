@@ -1,0 +1,6 @@
+# Linux overrides for ghostty/config.symlink, included as `platform`.
+#
+# Ghostty measures font-size in points at 72 dpi on macOS but at 96 dpi
+# (times the display scale) on Linux, so the macOS size renders a third
+# larger here. 11 is the macOS 15 converted (15 * 72 / 96).
+font-size = 11

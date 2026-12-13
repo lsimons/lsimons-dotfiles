@@ -30,6 +30,10 @@
 
 font-family = Lilex Nerd Font Mono
 font-size = 15
+# Per-platform overrides, linked next to this file by ghostty/symlinks.txt
+# (Linux only so far). Optional: macOS has none. Relative to the linked
+# config's directory, and read after this whole file, so it wins.
+config-file = ?platform
 # adjust-cell-height = 30%
 
 theme = LSD Warm Light
