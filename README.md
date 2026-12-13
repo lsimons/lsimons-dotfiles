@@ -267,7 +267,7 @@ files.
 |----------|-----------|---------------|----------------|-------|
 | macOS | `install.py` | Homebrew (formulae and casks) | yes | Needs `brew install python` first; see [Quick Start](#macos) |
 | Arch-based Linux | `install.py` | pacman, yay for the AUR | yes | [Omarchy](https://omarchy.org/) in practice; its config tree is what the `omarchy/` topic detects. Derivatives are recognised through `ID_LIKE` in `/etc/os-release`, so Arch Linux ARM counts too |
-| Ubuntu / Debian | `install.py` | apt, mise for the rest | on a desktop session | Ubuntu's archive has no mise or 1Password CLI and a stale gh; the bootstrap adds the vendors' apt repositories for those |
+| Ubuntu / Debian | `install.py` | apt, mise for the rest | on a desktop session | Tested on real hardware: Ubuntu 26.04 LTS Desktop (GNOME) on an Intel Mac mini (Late 2014); the Omarchy-only `omarchy/` and `wayvnc/` topics skip there; remote use is SSH and Rex. Ubuntu's archive has no mise or 1Password CLI and a stale gh; the bootstrap adds the vendors' apt repositories for those |
 | Ubuntu under WSL2 | `install.py` | apt, mise for the rest | no | The Windows host owns editor, browser, fonts and the 1Password app; the `1password/` topic bridges the Windows app's SSH agent and CLI into WSL. See [docs/WSL_UBUNTU_SETUP.md](./docs/WSL_UBUNTU_SETUP.md) |
 | Windows 11 (native) | `windows/*.ps1` | winget, Scoop, mise | yes | Not handled by `install.py`. PowerShell bootstrap for the Windows host, x64 or ARM64; see [windows/README.md](./windows/README.md). Pair with WSL2 above for the Linux shell |
 
