@@ -109,7 +109,9 @@ Ubuntu's archive lacks or ships stale; the remaining developer CLIs come
 from mise. Desktop topics (fonts, Ghostty, Zed, Vivaldi) install on a
 desktop session and are skipped on a server or under WSL. Ghostty and
 Iosevka come from Ubuntu's archive (26.04 and newer), Vivaldi from
-Vivaldi's apt repository, and Zed from Zed Industries' snap.
+Vivaldi's apt repository, and Zed from Zed Industries' snap. The
+`gnome/` topic adds the dash favourites, default terminal and dark style
+on Ubuntu Desktop, and `power/` keeps a remote-first machine awake.
 
 ### Windows 11 + WSL2
 
@@ -184,6 +186,7 @@ The installation script (`./script/install.py`) will:
 | `fonts/` | Fonts (Cascadia Code, Iosevka, JetBrains Mono, Lilex, Lilex Nerd Font). On Debian/Ubuntu, Lilex Nerd Font comes from the pinned Nerd Fonts release into `~/.local/share/fonts`; plain Lilex has no package there. **Desktop only** |
 | `gh/` | GitHub CLI + extensions (`gh stack`) |
 | `glab/` | GitLab CLI (`glab`) |
+| `gnome/` | GNOME desktop layer (Ubuntu Desktop): dash favourites (the `dock/` apps), Ghostty as the default terminal (`xdg-terminals.list`), dark style and Yaru dark themes, monospace font. Skipped where gnome-shell is absent. **Linux desktop only** |
 | `go/` | Go (via mise) |
 | `gnu-tools/` | GNU sed (`gsed`) and `watch`. **macOS only** — Linux already has both |
 | `ghostty/` | Ghostty terminal (Ubuntu's archive from 26.04; no aarch64 build on Arch — config only there) |
@@ -200,6 +203,7 @@ The installation script (`./script/install.py`) will:
 | `opencode/` | OpenCode CLI (permissions, model variants, LSD Warm theme, git-config-ai routing) |
 | `openspec/` | openspec (mise npm tool) |
 | `pi-coding-agent/` | pi-coding-agent (mise npm tool; settings, LSD Warm themes, git-config-ai routing; `pi update` runs `mise upgrade`) |
+| `power/` | Whether the machine may sleep: `power.sleep: false` writes a systemd-sleep drop-in disallowing suspend and hibernate. **Linux desktop only**; see [Power](#power-power) |
 | `postgres/` | PostgreSQL 16 client, keg-only and **not linked** (a project puts `/opt/homebrew/opt/postgresql@16/bin` on its own PATH). **macOS only** |
 | `python/` | Python (via mise) + XDG config |
 | `quarto/` | Quarto (Homebrew cask; `quarto-cli-bin` from the AUR; upstream's release through mise on Debian/Ubuntu) |
@@ -439,6 +443,7 @@ Every key is optional in `<hostname>.json`. `default.json` must set
 | `remoteAccess.allowFrom` | string (CIDR) | See [Remote access](#remote-access-remoteaccess) |
 | `claude.docker`, `.dockerByDefault`, `.removeDenyRules` | boolean | See [Claude Code](#claude-code-claude) |
 | `omarchy.terminalFontSize` | positive number | See [Omarchy desktop](#omarchy-desktop-omarchy) |
+| `power.sleep` | boolean | See [Power](#power-power) |
 
 A complete example, with placeholder values:
 
@@ -830,6 +835,30 @@ topic:
   the installer after changing the system font. Omit the key to leave
   foot's config untouched.
 
+### Power (`power`)
+
+A machine used remotely must not suspend: a sleeping box drops off the
+tailnet and nothing can wake it from another machine. The `power/`
+topic turns sleep off per machine:
+
+```json
+{
+  "power": {
+    "sleep": false
+  }
+}
+```
+
+- `sleep: false` writes `/etc/systemd/sleep.conf.d/10-lsimons-dotfiles.conf`
+  with `AllowSuspend=no`, `AllowHibernation=no`,
+  `AllowSuspendThenHibernate=no` and `AllowHybridSleep=no`. logind then
+  reports suspend as unavailable, so GNOME hides it and never suspends on
+  idle (the login screen included), and `systemctl suspend` refuses.
+  This replaces masking `sleep.target` and friends by hand.
+- `true`, or no key, removes that drop-in if an earlier run wrote it.
+  Masks set by hand are left alone; undo them with
+  `sudo systemctl unmask sleep.target suspend.target hibernate.target hybrid-sleep.target`.
+
 ## 1Password Integration
 
 Secrets are loaded from 1Password, not stored in git. See the [1Password topic](./1password).
@@ -876,7 +905,7 @@ get that far on Python 3.9.
 ### A topic was skipped on Linux
 
 Expected for `dock`, `terminal`, `swiftdialog` and `timeout`, and under
-WSL also for `fonts`, `ghostty`, `omarchy`, `vivaldi` and `zed` — see
+WSL also for `fonts`, `ghostty`, `gnome`, `omarchy`, `power`, `vivaldi` and `zed` — see
 Platform Support above. The installer names every topic it skips and
 why.
 

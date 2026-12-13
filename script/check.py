@@ -251,7 +251,10 @@ def validate_machine_data(data, source, *, require_git=False) -> list[str]:
     object_at(
         data,
         '$',
-        {'topics', 'git', 'ssh', 'claude', 'docker', 'providers', 'remoteAccess', 'omarchy'},
+        {
+            'topics', 'git', 'ssh', 'claude', 'docker', 'providers', 'remoteAccess', 'omarchy',
+            'power',
+        },
     )
     if require_git and 'git' not in data:
         _machine_error(errors, source, '$.git', 'required key missing')
@@ -343,6 +346,14 @@ def validate_machine_data(data, source, *, require_git=False) -> list[str]:
             _machine_error(
                 errors, source, '$.omarchy.terminalFontSize', 'must be a positive number'
             )
+
+    if (
+        'power' in data
+        and object_at(data['power'], '$.power', {'sleep'})
+        and 'sleep' in data['power']
+        and type(data['power']['sleep']) is not bool
+    ):
+        _machine_error(errors, source, '$.power.sleep', 'must be a boolean')
 
     if 'ssh' in data and object_at(data['ssh'], '$.ssh', {'aiKey', 'keys'}):
         ssh = data['ssh']

@@ -1,0 +1,4 @@
+# systemd-logind and systemd-sleep decide whether a Linux machine
+# suspends. Under WSL the Windows host sleeps, and macOS has pmset;
+# neither is handled here.
+linux-desktop
