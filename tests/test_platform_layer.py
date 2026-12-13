@@ -381,6 +381,25 @@ class AptRepositoryBootstrapTests(unittest.TestCase):
         fetch.assert_not_called()
         write.assert_not_called()
 
+    def test_an_earlier_list_is_removed_once_the_vendor_manages_the_repo(self):
+        """1Password's .deb adds its own .sources; ours would then conflict."""
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
+            installer, "fetch_url"
+        ) as fetch, mock.patch.object(installer, "sudo_write") as write, mock.patch.object(
+            installer, "run_command", side_effect=lambda cmd, **kw: Path(cmd[-1]).unlink()
+        ) as run:
+            repo = self._repo(Path(tmp))
+            managed = Path(tmp) / "sources.list.d" / "vendor.sources"
+            self._write(managed, b"Types: deb\n")
+            self._write(repo['list'], b"deb https://example.invalid/deb stable main\n")
+            repo['managed_by'] = [managed]
+            self.assertTrue(installer.ensure_apt_repo(repo, "amd64"))
+            self.assertFalse(repo['list'].exists())
+            run.assert_called_once_with(['sudo', 'rm', '-f', str(repo['list'])])
+            self.assertFalse(installer.ensure_apt_repo(repo, "amd64"))
+        fetch.assert_not_called()
+        write.assert_not_called()
+
     def test_a_key_with_another_fingerprint_is_never_written(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
             installer, "fetch_url", return_value=b"attacker-key"

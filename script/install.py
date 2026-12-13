@@ -341,8 +341,11 @@ DEBIAN_BOOTSTRAP_PACKAGES = [
 # `check` is either ('fingerprints', [...]) for a key, dearmored before it
 # is written, or ('sha256', hex) for any other file.
 # `managed_by` lists files whose presence means the repository is already
-# configured another way (extrepo, the vendor's other documented route),
-# in which case nothing is added so apt does not see the same repo twice.
+# configured another way (extrepo, the vendor's other documented route,
+# the vendor's own package), in which case nothing is added and any
+# `list` written by an earlier run is removed, so apt does not see the
+# same repo twice: two entries for one URI with different signed-by
+# keyrings make `apt-get update` fail outright.
 APT_KEYRINGS_DIR = Path('/etc/apt/keyrings')
 APT_SOURCES_DIR = Path('/etc/apt/sources.list.d')
 # Signs both 1Password's apt repository and its .debs (debsig).
@@ -391,6 +394,9 @@ APT_REPOS = [
             'https://downloads.1password.com/linux/debian/{arch} stable main'
         ),
         'list': APT_SOURCES_DIR / '1password.list',
+        # Installing the 1password or 1password-cli .deb writes this
+        # deb822 source itself (signed-by /usr/share/keyrings/...).
+        'managed_by': [APT_SOURCES_DIR / '1password.sources'],
         # 1Password's .debs are also debsig-signed; this is the policy and
         # key debsig-verify checks them against, per the vendor's docs.
         'extra_files': [
@@ -533,6 +539,10 @@ def ensure_apt_repo(repo, arch):
     for managed in repo.get('managed_by', ()):
         if managed.exists():
             success(f"{repo['name']} apt repository already configured ({managed.name})")
+            if repo['list'].exists():
+                info(f"Removing duplicate {repo['list']} (superseded by {managed.name})")
+                run_command(['sudo', 'rm', '-f', str(repo['list'])])
+                return True
             return False
 
     changed = False
