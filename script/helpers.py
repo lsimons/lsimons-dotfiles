@@ -26,10 +26,11 @@ from agents.shared import (  # noqa: F401
 
 # Private overlay: a separate, private checkout next to this repository
 # that holds what must not be published (work machine profiles, internal
-# endpoints). It mirrors this repository's layout: machines/<host>.json is
-# merged over the public machine profile, and <topic>/<file> overlays are
-# merged into that topic's config by the topics that support it. Optional:
-# without it, every machine gets the public configuration only.
+# endpoints) and every machine profile. It mirrors this repository's
+# layout: machines/default.json and machines/<host>.json exist only there,
+# and <topic>/<file> overlays are merged into that topic's config by the
+# topics that support it. Required to install: without it no machine is
+# enrolled.
 PRIVATE_ROOT_ENV = "DOTFILES_PRIVATE_ROOT"
 PRIVATE_ROOT = Path(
     os.environ.get(PRIVATE_ROOT_ENV) or DOTFILES_ROOT.parent / "lsimons-dotfiles-private"
@@ -1634,15 +1635,20 @@ MACHINE_HOSTNAME_ENV = "DOTFILES_MACHINE_HOSTNAME"
 
 
 def get_machine_config():
-    """Load machine-specific configuration.
+    """Load machine-specific configuration from the private overlay.
 
-    Always loads machines/default.json, then requires and merges in
-    machines/<hostname>.json and/or the private overlay's
-    machines/<hostname>.json (see PRIVATE_ROOT), in that order. <hostname>
-    is the current machine's short hostname (or the
-    DOTFILES_MACHINE_HOSTNAME environment variable, if set).
+    Machine profiles live only in the private overlay (see PRIVATE_ROOT),
+    never in this public repository: someone who can get a change merged
+    here cannot see, and so cannot quietly amend, the settings that choose
+    SSH keys, signing keys and remote access. A machines/ directory in this
+    repository is ignored (and `mise run check` rejects one).
 
-    A hostname with no dedicated machines/<hostname>.json in either place is an unenrolled
+    Loads PRIVATE_ROOT/machines/default.json, then requires and merges in
+    PRIVATE_ROOT/machines/<hostname>.json. <hostname> is the current
+    machine's short hostname (or the DOTFILES_MACHINE_HOSTNAME environment
+    variable, if set).
+
+    A hostname with no machines/<hostname>.json is an unenrolled
     machine. We refuse to silently fall back to machines/default.json for
     it, because default.json intentionally has no SSH keys and no git
     signing key: falling back would make git/install.py generate a config
@@ -1656,7 +1662,8 @@ def get_machine_config():
         tuple: (config_dict, hostname)
 
     Raises:
-        SystemExit: if this hostname has no dedicated machine config file.
+        SystemExit: if the overlay's machines/default.json or this
+            hostname's machine config file is missing.
     """
     global __machine_config
 
@@ -1664,17 +1671,23 @@ def get_machine_config():
         return __machine_config
 
     hostname = os.environ.get(MACHINE_HOSTNAME_ENV) or get_short_hostname()
-    machines_dir = DOTFILES_ROOT / "machines"
-
+    machines_dir = PRIVATE_ROOT / "machines"
+    default_config_file = machines_dir / "default.json"
     host_config_file = machines_dir / f"{hostname}.json"
-    private_config_file = PRIVATE_ROOT / "machines" / f"{hostname}.json"
-    host_config_files = [
-        path for path in (host_config_file, private_config_file) if path.exists()
-    ]
-    if not host_config_files:
+
+    if not default_config_file.is_file():
+        error(f"No machine defaults at {default_config_file}.")
         error(
-            f"No machine config for hostname '{hostname}': neither "
-            f"{host_config_file} nor {private_config_file} exists."
+            "Machine profiles live only in the private overlay. Clone it next "
+            f"to this repository (or set {PRIVATE_ROOT_ENV}); see "
+            "'Machine-Specific Configuration' in README.md."
+        )
+        sys.exit(1)
+
+    if not host_config_file.is_file():
+        error(
+            f"No machine config for hostname '{hostname}': "
+            f"{host_config_file} does not exist."
         )
         error(
             "This machine has not been enrolled. Falling back to "
@@ -1683,21 +1696,15 @@ def get_machine_config():
             "signing and the 1Password SSH agent's key exposure."
         )
         error(
-            f"Enroll this machine by creating {host_config_file}, or "
-            f"{private_config_file} for a machine that must stay private (see "
+            f"Enroll this machine by creating {host_config_file} (see "
             "'Machine-Specific Configuration' in README.md)."
         )
         sys.exit(1)
 
-    # Always load default first
-    with open(machines_dir / "default.json") as f:
+    with open(default_config_file) as f:
         config = json.load(f)
-
-    # Merge the hostname-specific config on top: the public profile first,
-    # then the private overlay's, so private values win.
-    for path in host_config_files:
-        with open(path) as f:
-            config = _deep_merge(config, json.load(f))
+    with open(host_config_file) as f:
+        config = _deep_merge(config, json.load(f))
 
     __machine_config = config, hostname
     return __machine_config
@@ -1737,7 +1744,8 @@ def get_provider_credential(provider):
         raise ValueError(
             f"no {provider!r} provider credential configured for machine "
             f"{hostname!r}. Add providers.{provider}.op_account/op_ref to "
-            f"machines/{hostname}.json (see machines/ documentation)."
+            f"{PRIVATE_ROOT / 'machines' / (hostname + '.json')} (see "
+            "'Machine-Specific Configuration' in README.md)."
         )
     op_account = entry.get("op_account")
     op_ref = entry.get("op_ref")

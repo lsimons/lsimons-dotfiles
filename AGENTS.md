@@ -36,10 +36,16 @@ See `docs/agents/issue-tracker.md`.
 
 Topics live in their own directories (`sh/`, `zsh/`, `bash/`, `python/`, `git/`, `1password/`, `script/`).
 
-Machine-specific config lives in `machines/` as JSON files. Use `get_machine_config()` from `helpers.py` to load it.
+Machine-specific config lives only in the private overlay,
+`../lsimons-dotfiles-private/machines/`, as JSON files; this repository
+has no `machines/` directory and `check.py` fails if one appears. Its
+structure is documented in README.md, "Machine-Specific Configuration".
+Use `get_machine_config()` from `helpers.py` to load it. Tests and the
+install dry run use the neutral profiles in
+`tests/fixtures/private-overlay/machines/`.
 
-**This repository is public.** Work and other private details (work
-machine profiles and hostnames, internal hosts such as a company GitLab,
+**This repository is public.** Machine profiles and other private
+details (hostnames, internal hosts such as a company GitLab,
 work 1Password accounts and vaults, internal LLM endpoints) never go in
 it. They go in the private overlay, `../lsimons-dotfiles-private`, which
 mirrors this layout; see "Private overlay" in README.md for what it can

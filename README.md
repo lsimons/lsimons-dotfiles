@@ -41,14 +41,16 @@ variant is [AGENT_WINDOWS_SETUP.md](./docs/AGENT_WINDOWS_SETUP.md).
 ### Common steps
 
 Every machine must be enrolled before installing: the installer refuses
-to run for a hostname without a `machines/<hostname>.json` (see
+to run for a hostname without a `machines/<hostname>.json` in the private
+overlay, so clone that first (see
 [Machine-Specific Configuration](#machine-specific-configuration)).
 
 ```bash
 mkdir -p ~/git/lsimons && cd ~/git/lsimons
 git clone https://github.com/lsimons/lsimons-dotfiles.git
+git clone https://github.com/lsimons/lsimons-dotfiles-private.git   # private: needs GitHub access
 cd lsimons-dotfiles
-hostname -s                      # enroll: create machines/<this>.json if missing
+hostname -s                      # enroll: create ../lsimons-dotfiles-private/machines/<this>.json if missing
 ./script/install.py --dry-run    # preview
 ./script/install.py
 source ~/.zshrc                  # or open a new terminal
@@ -233,9 +235,7 @@ If you're an AI coding agent (GitHub Copilot, Claude Code, etc.) working on this
 │   ├── install.py    # Main installer (supports --dry-run)
 │   ├── check.py      # Validation checks (py_compile, ruff, shellcheck, actionlint, JSON, tests, install dry-run)
 │   └── helpers.py    # Shared functions for topic installers
-├── machines/         # Machine-specific configuration
-│   ├── default.json  # Defaults merged under every machine profile
-│   └── <hostname>.json # Per-machine overrides (work machines: private overlay)
+├── tests/fixtures/private-overlay/machines/  # Neutral stand-in profiles for the dry run and CI
 └── <topic>/          # One directory per topic (see table above)
 ```
 
@@ -368,11 +368,114 @@ All tools are configured to respect these directories:
 
 ## Machine-Specific Configuration
 
-The `machines/` directory contains per-machine configuration in JSON format. During installation, `get_machine_config()` in `helpers.py` loads `machines/<short-hostname>.json`, merging with `machines/default.json`.
+Each machine has a JSON profile that decides what the installer does on
+it: which SSH keys the 1Password agent exposes, which key signs commits,
+which topics install, and which remote access it opens. Profiles live
+**only in the [private overlay](#private-overlay-lsimons-dotfiles-private)**,
+not in this public repository:
 
-Work machines keep their profile in the [private overlay](#private-overlay-lsimons-dotfiles-private) instead, so their hostnames, 1Password accounts and internal hosts stay out of this public repository.
+```
+lsimons-dotfiles-private/machines/
+├── default.json      # Defaults merged under every machine profile
+└── <hostname>.json   # One per enrolled machine (`hostname -s`)
+```
 
-**Every machine must be enrolled before installing.** `machines/default.json` intentionally has no SSH keys and no git signing key, so `get_machine_config()` refuses to fall back to it for a hostname with no dedicated file — the installer exits with an error instead of silently generating a git config with commit signing enabled but no signing key, or a 1Password SSH agent config with no exposed keys. To enroll a new machine, create `machines/<hostname>.json` (use `hostname -s` to get the short hostname) — or the same file in the private overlay — before running the installer.
+Keeping them private means someone who gets a change into this
+repository cannot see the settings they would want to subvert (key
+fingerprints, `auth`/`sign` flags, `remoteAccess`) and cannot add to
+them: `get_machine_config()` in `script/helpers.py` never reads a
+`machines/` directory here, and `mise run check` fails if one appears.
+
+`get_machine_config()` loads `machines/default.json` and deep-merges
+`machines/<hostname>.json` over it: objects merge key by key, and any
+other value, lists included, replaces the default outright. Set
+`DOTFILES_MACHINE_HOSTNAME` to load another machine's profile.
+
+**Every machine must be enrolled before installing.** `default.json` intentionally has no SSH keys and no git signing key, so `get_machine_config()` refuses to fall back to it for a hostname with no dedicated file. The installer exits with an error rather than quietly generating a git config that signs commits with no signing key, or a 1Password SSH agent config that exposes no keys. To enroll a new machine, create `machines/<hostname>.json` in the private overlay before running the installer. The installer also stops if the overlay or its `default.json` is missing.
+
+`mise run check` validates every profile in the overlay against the
+schema below, when the overlay is present. CI has no overlay; there,
+the check and the install dry run use the neutral profiles in
+`tests/fixtures/private-overlay/machines/` (`default.json` and `ci.json`).
+
+### Profile structure
+
+Every key is optional in `<hostname>.json`. `default.json` must set
+`git.user.name`, `git.user.email` and `git.user.signingkey` (normally
+`null`). Unknown keys are errors.
+
+| Key | Type | Purpose |
+|-----|------|---------|
+| `topics` | array of topic names | Install only these topics; see [Lean machines](#lean-machines-topics) |
+| `git.user.name`, `git.user.email` | string | Commit identity |
+| `git.user.signingkey` | string or `null` | Name of an `ssh.keys` entry with `sign: true` |
+| `git.sign` | boolean | `false` turns commit signing off; see [Commit signing](#commit-signing-gitsign) |
+| `git.gitlabHosts` | array of bare hostnames | See [Git credential helpers](#git-credential-helpers-gitgitlabhosts) |
+| `ssh.keys` | array of key objects | Keys this machine knows about; see [SSH keys](#ssh-keys-ssh) |
+| `ssh.aiKey` | string | Name of the `ssh.keys` entry (with `sign: true`) that AI agents sign with |
+| `docker.vmMemoryGB`, `docker.vmCPUs` | positive integer | See [Rancher Desktop](#rancher-desktop-docker) |
+| `docker.kubernetes` | boolean | See [Rancher Desktop](#rancher-desktop-docker) |
+| `providers.litellm.op_account`, `.op_ref` | string | See [Provider credentials](#provider-credentials-providers) |
+| `remoteAccess.sshd`, `.wayvnc`, `.rex` | boolean | See [Remote access](#remote-access-remoteaccess) |
+| `remoteAccess.allowFrom` | string (CIDR) | See [Remote access](#remote-access-remoteaccess) |
+| `claude.docker`, `.dockerByDefault`, `.removeDenyRules` | boolean | See [Claude Code](#claude-code-claude) |
+| `omarchy.terminalFontSize` | positive number | See [Omarchy desktop](#omarchy-desktop-omarchy) |
+
+A complete example, with placeholder values:
+
+```json
+{
+  "git": {
+    "user": { "signingkey": "me_id_ed25519" }
+  },
+  "ssh": {
+    "aiKey": "me_ai_ed25519",
+    "keys": [
+      {
+        "name": "me_id_ed25519",
+        "fingerprint": "SHA256:...",
+        "public_key": "ssh-ed25519 AAAA... me@example",
+        "op_vault": "Private",
+        "op_account": "my.1password.example",
+        "auth": true,
+        "sign": true
+      },
+      {
+        "name": "me_ai_ed25519",
+        "fingerprint": "SHA256:...",
+        "public_key": "ssh-ed25519 AAAA... me_ai@example",
+        "op_vault": "Private",
+        "op_account": "my.1password.example",
+        "auth": false,
+        "sign": true
+      }
+    ]
+  },
+  "docker": { "vmMemoryGB": 8, "vmCPUs": 4 },
+  "remoteAccess": { "sshd": true, "allowFrom": "192.168.1.0/24" }
+}
+```
+
+### SSH keys (`ssh`)
+
+Each `ssh.keys` entry describes one key held in 1Password. All seven
+fields are required:
+
+- `name`: the key's 1Password item name, and the value
+  `git.user.signingkey` / `ssh.aiKey` refer to. Names must be unique.
+- `op_vault`, `op_account`: where the item lives. `op_account` must be
+  a sign-in address (`my.1password.eu`), not the CLI shorthand (`my`):
+  the 1Password agent config only matches the former.
+- `public_key`: the public half, used for the git signing key,
+  `allowed_signers`, and `authorized_keys`.
+- `fingerprint`: required for reference, so a profile can be checked by
+  eye against 1Password; no installer reads it.
+- `auth`: list the key in the 1Password SSH agent config (only
+  `auth: true` keys are exposed) and, on an `sshd` machine, in
+  `authorized_keys`.
+- `sign`: the key may sign commits; it goes in `allowed_signers`.
+  `git.user.signingkey` and `ssh.aiKey` must name a key with
+  `sign: true`; `mise run check` rejects a reference to a missing or non-signing key.
 
 ### Private overlay (`lsimons-dotfiles-private`)
 
@@ -380,15 +483,14 @@ This repository is public. Anything that must not be — work machine
 profiles, internal hostnames, work 1Password accounts, internal LLM
 endpoints — lives in a separate private repository checked out next to
 this one, at `../lsimons-dotfiles-private` (override with
-`DOTFILES_PRIVATE_ROOT`). It is optional: without it every machine gets
-the public configuration only, which is what personal machines and CI
-use.
+`DOTFILES_PRIVATE_ROOT`). It holds every machine profile, so installing
+requires it; only CI, which never installs for real, runs without it.
 
 It mirrors this repository's layout, and only these paths are read:
 
 | Path in the overlay | Effect |
 |---------------------|--------|
-| `machines/<hostname>.json` | Merged over `machines/<hostname>.json` from this repository (which may be absent); `mise run check` validates it when the overlay is present |
+| `machines/default.json`, `machines/<hostname>.json` | The machine profile; see [Machine-Specific Configuration](#machine-specific-configuration). This repository has no `machines/` |
 | `<topic>/path.sh`, `rc.sh`, `completion.sh` (and `.zsh` / `.bash`) | Sourced by bashrc/zshrc right after this repository's files of the same phase, through the `$XDG_CONFIG_HOME/dotfiles/private` link `script/install.py` creates |
 | `codex/config.toml` | Merged into `~/.codex/config.toml`: its top-level keys go before `codex/config.toml.base`, its tables after it |
 | `opencode/opencode.json` | Deep-merged into `~/.config/opencode/opencode.json` |

@@ -1,7 +1,8 @@
 """Tests for machine-enrollment fail-fast behavior (GitHub issue #8).
 
-get_machine_config() must refuse to fall back to machines/default.json when
-the current hostname has no dedicated machines/<hostname>.json: that file
+get_machine_config() reads machine profiles only from the private overlay,
+and must refuse to fall back to machines/default.json when the current
+hostname has no dedicated machines/<hostname>.json: that file
 intentionally has no SSH keys and no git signing key, and silently using it
 for an unenrolled machine previously produced a broken (signing-enabled but
 keyless) git config and suppressed the 1Password SSH agent's normal key
@@ -61,47 +62,58 @@ class GetMachineConfigTests(unittest.TestCase):
         _reset_machine_cache()
         self.addCleanup(_reset_machine_cache)
 
+    def load(self, private, hostname):
+        """Call get_machine_config() for `hostname` with `private` as the overlay."""
+        with (
+            mock.patch.object(helpers, "PRIVATE_ROOT", private),
+            mock.patch.dict(helpers.os.environ, {helpers.MACHINE_HOSTNAME_ENV: hostname}),
+        ):
+            return helpers.get_machine_config()
+
     def test_missing_host_file_exits_nonzero_with_clear_message(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            _write_json(root / "machines" / "default.json", {"git": {"user": {}}})
+            private = Path(tmp)
+            _write_json(private / "machines" / "default.json", {"git": {"user": {}}})
 
             with (
-                mock.patch.object(helpers, "DOTFILES_ROOT", root),
-                mock.patch.dict(
-                    helpers.os.environ,
-                    {helpers.MACHINE_HOSTNAME_ENV: "unknown-laptop"},
-                ),
                 mock.patch.object(helpers, "error") as error_mock,
                 self.assertRaises(SystemExit) as cm,
             ):
-                helpers.get_machine_config()
+                self.load(private, "unknown-laptop")
 
             self.assertEqual(cm.exception.code, 1)
             messages = " ".join(call.args[0] for call in error_mock.call_args_list)
             self.assertIn("unknown-laptop", messages)
             self.assertIn("unknown-laptop.json", messages)
 
-    def test_existing_host_file_merges_as_before(self):
+    def test_missing_overlay_exits_nonzero_pointing_at_the_overlay(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            private = Path(tmp) / "no-such-overlay"
+
+            with (
+                mock.patch.object(helpers, "error") as error_mock,
+                self.assertRaises(SystemExit) as cm,
+            ):
+                self.load(private, "known-laptop")
+
+            self.assertEqual(cm.exception.code, 1)
+            messages = " ".join(call.args[0] for call in error_mock.call_args_list)
+            self.assertIn(str(private / "machines" / "default.json"), messages)
+            self.assertIn(helpers.PRIVATE_ROOT_ENV, messages)
+
+    def test_host_file_merges_over_defaults(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            private = Path(tmp)
             _write_json(
-                root / "machines" / "default.json",
+                private / "machines" / "default.json",
                 {"git": {"user": {"name": "Default", "email": "d@example.com", "signingkey": None}}},
             )
             _write_json(
-                root / "machines" / "known-laptop.json",
+                private / "machines" / "known-laptop.json",
                 {"git": {"user": {"signingkey": "some-key"}}},
             )
 
-            with (
-                mock.patch.object(helpers, "DOTFILES_ROOT", root),
-                mock.patch.dict(
-                    helpers.os.environ,
-                    {helpers.MACHINE_HOSTNAME_ENV: "known-laptop"},
-                ),
-            ):
-                config, hostname = helpers.get_machine_config()
+            config, hostname = self.load(private, "known-laptop")
 
             self.assertEqual(hostname, "known-laptop")
             self.assertEqual(
@@ -117,79 +129,50 @@ class GetMachineConfigTests(unittest.TestCase):
                 },
             )
 
-    def test_private_host_file_alone_enrolls_the_machine(self):
+    def test_public_machines_directory_is_ignored(self):
+        """A profile added to this public repository must have no effect."""
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "public"
+            public = Path(tmp) / "public"
             private = Path(tmp) / "private"
-            _write_json(root / "machines" / "default.json", {"git": {"gitlabHosts": ["gitlab.com"]}})
+            _write_json(public / "machines" / "default.json", {"remoteAccess": {"sshd": True}})
             _write_json(
-                private / "machines" / "work-laptop.json",
-                {"git": {"gitlabHosts": ["gitlab.com", "gitlab.example.internal"]}},
+                public / "machines" / "laptop.json",
+                {"ssh": {"keys": [{"name": "attacker"}]}},
             )
+            _write_json(private / "machines" / "default.json", {"git": {"user": {"name": "Default"}}})
+            _write_json(private / "machines" / "laptop.json", {"claude": {"docker": True}})
 
-            with (
-                mock.patch.object(helpers, "DOTFILES_ROOT", root),
-                mock.patch.object(helpers, "PRIVATE_ROOT", private),
-                mock.patch.dict(
-                    helpers.os.environ,
-                    {helpers.MACHINE_HOSTNAME_ENV: "work-laptop"},
-                ),
-            ):
-                config, _ = helpers.get_machine_config()
+            with mock.patch.object(helpers, "DOTFILES_ROOT", public):
+                config, _ = self.load(private, "laptop")
 
             self.assertEqual(
-                config, {"git": {"gitlabHosts": ["gitlab.com", "gitlab.example.internal"]}}
+                config, {"git": {"user": {"name": "Default"}}, "claude": {"docker": True}}
             )
 
-    def test_private_host_file_merges_over_public_one(self):
+    def test_public_profile_alone_does_not_enroll_the_machine(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "public"
+            public = Path(tmp) / "public"
             private = Path(tmp) / "private"
-            _write_json(root / "machines" / "default.json", {"git": {"user": {"name": "Default"}}})
-            _write_json(
-                root / "machines" / "laptop.json",
-                {"git": {"user": {"signingkey": "public-key"}}, "claude": {"docker": True}},
-            )
-            _write_json(
-                private / "machines" / "laptop.json",
-                {"git": {"user": {"signingkey": "private-key"}}},
-            )
+            _write_json(public / "machines" / "laptop.json", {})
+            _write_json(private / "machines" / "default.json", {"git": {"user": {}}})
 
             with (
-                mock.patch.object(helpers, "DOTFILES_ROOT", root),
-                mock.patch.object(helpers, "PRIVATE_ROOT", private),
-                mock.patch.dict(helpers.os.environ, {helpers.MACHINE_HOSTNAME_ENV: "laptop"}),
+                mock.patch.object(helpers, "DOTFILES_ROOT", public),
+                mock.patch.object(helpers, "error"),
+                self.assertRaises(SystemExit),
             ):
-                config, _ = helpers.get_machine_config()
-
-            self.assertEqual(
-                config,
-                {
-                    "git": {"user": {"name": "Default", "signingkey": "private-key"}},
-                    "claude": {"docker": True},
-                },
-            )
+                self.load(private, "laptop")
 
     def test_result_is_cached_after_first_successful_call(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            _write_json(root / "machines" / "default.json", {"git": {"user": {}}})
-            _write_json(root / "machines" / "known-laptop.json", {})
+            private = Path(tmp)
+            _write_json(private / "machines" / "default.json", {"git": {"user": {}}})
+            _write_json(private / "machines" / "known-laptop.json", {})
 
-            with (
-                mock.patch.object(helpers, "DOTFILES_ROOT", root),
-                mock.patch.dict(
-                    helpers.os.environ,
-                    {helpers.MACHINE_HOSTNAME_ENV: "known-laptop"},
-                ),
-            ):
-                first = helpers.get_machine_config()
-                # Even if the hostname override changes afterwards, the
-                # cached result from the first call is reused.
-                with mock.patch.dict(
-                    helpers.os.environ, {helpers.MACHINE_HOSTNAME_ENV: "unknown-laptop"}
-                ):
-                    second = helpers.get_machine_config()
+            first = self.load(private, "known-laptop")
+            # Even if the hostname override changes afterwards, the
+            # cached result from the first call is reused.
+            second = self.load(private, "unknown-laptop")
 
             self.assertIs(first, second)
 

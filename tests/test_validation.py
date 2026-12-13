@@ -181,14 +181,11 @@ class MachineValidationTests(unittest.TestCase):
             },
         }
         with tempfile.TemporaryDirectory() as temp_dir:
-            repo_root = Path(temp_dir)
-            machines_dir = repo_root / "machines"
+            private_root = Path(temp_dir)
+            machines_dir = private_root / "machines"
             machines_dir.mkdir()
             (machines_dir / "default.json").write_text(json.dumps(default))
-            with (
-                mock.patch.object(check, "REPO_ROOT", repo_root),
-                mock.patch.object(check, "PRIVATE_ROOT", repo_root / "private"),
-            ):
+            with mock.patch.object(check, "PRIVATE_ROOT", private_root):
                 errors = check.check_machine_configs()
 
         self.assertTrue(any("duplicate SSH key name" in error for error in errors))

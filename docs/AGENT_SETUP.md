@@ -63,7 +63,7 @@ Co-authored-by: lsimons-bot <bot@leosimons.com>
 
 Configure for usability and to distinguish from your main environment:
 
-- Set hostname (see [machines](../machines/))
+- Set hostname, and enroll it in the private overlay (see [Machine-Specific Configuration](../README.md#machine-specific-configuration))
 - Disable animations (for performance)
 - Set dark mode
 - Set trackpad preferences
@@ -140,7 +140,7 @@ This is a good time to make a VM snapshot/copy. Before you do:
 1. Open 1Password, find bot SSH signing key
 2. Click 'export', export with the right password
 3. Save as `~/.ssh/<aiKey>`, where `<aiKey>` is the `ssh.aiKey` in the
-   machine's `machines/*.json` (the 1Password item name, e.g.
+   machine's profile in the private overlay (the 1Password item name, e.g.
    `lsimons-bot_id_ed25519`)
 
 On Linux the `ssh/` topic runs an `ssh-agent` systemd user unit for this

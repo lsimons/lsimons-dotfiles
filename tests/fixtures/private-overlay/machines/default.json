@@ -1,8 +1,8 @@
 {
   "git": {
     "user": {
-      "name": "Leo Simons",
-      "email": "mail@leosimons.com",
+      "name": "Example User",
+      "email": "user@example.com",
       "signingkey": null
     },
     "gitlabHosts": ["gitlab.com"]

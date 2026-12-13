@@ -12,7 +12,7 @@ Checks, in order:
   4. Shell layout: no shell file in a topic root other than the names
      zshrc/bashrc source (``path``, ``rc``, ``completion``)
   5. actionlint over the GitHub Actions workflows
-  6. JSON validity and machine configuration validation
+  6. JSON validity and machine configuration validation (fixture and private overlay)
   7. Standard-library unit tests
   8. Installer dry-run: ``python3 script/install.py --dry-run``
      (exercises every topic installer with dry-run propagated)
@@ -41,6 +41,14 @@ SCRIPT_DIR = REPO_ROOT / 'script'
 PRIVATE_ROOT = Path(
     os.environ.get('DOTFILES_PRIVATE_ROOT') or REPO_ROOT.parent / 'lsimons-dotfiles-private'
 )
+# A neutral stand-in for the private overlay, holding only machine
+# profiles. The install dry run uses it (CI has no overlay, and a dry run
+# should not depend on the real one), and check_machine_configs() validates
+# it so it cannot drift from the schema. Nothing outside check.py and the
+# tests reads it: the installer only uses it when DOTFILES_PRIVATE_ROOT
+# points here.
+FIXTURE_PRIVATE_ROOT = REPO_ROOT / 'tests' / 'fixtures' / 'private-overlay'
+FIXTURE_HOSTNAME = 'ci'
 
 
 # Directories to skip when walking the repo for Python / JSON files.
@@ -421,45 +429,36 @@ def _machine_label(path: Path) -> str:
     """Name a machine file relative to the repository it lives in."""
     if path.is_relative_to(PRIVATE_ROOT):
         return f'private:{path.relative_to(PRIVATE_ROOT)}'
-    return str(path.relative_to(REPO_ROOT))
+    if path.is_relative_to(REPO_ROOT):
+        return str(path.relative_to(REPO_ROOT))
+    return str(path)
 
 
-def check_machine_configs() -> list[str]:
-    """Validate machine schemas and references after applying defaults.
+def validate_machines_dir(machines_dir: Path) -> list[str]:
+    """Validate one machines/ directory: every profile merged over default.json.
 
-    A machine profile can live in this repository, in the private overlay
-    (PRIVATE_ROOT/machines), or both; the private one is merged on top,
-    exactly as helpers.get_machine_config() does.
+    Mirrors helpers.get_machine_config(), which merges
+    machines/<hostname>.json over machines/default.json.
     """
-    machines_dir = REPO_ROOT / 'machines'
     default_path = machines_dir / 'default.json'
     try:
         default = json.loads(default_path.read_text())
-    except (OSError, json.JSONDecodeError):
-        return []  # The general JSON check reports this with better context.
+    except (OSError, json.JSONDecodeError) as exc:
+        return [f'{_machine_label(default_path)}: {exc}']
 
-    sources: dict[str, list[Path]] = {}
-    for directory in (machines_dir, PRIVATE_ROOT / 'machines'):
-        for path in sorted(directory.glob('*.json')):
-            sources.setdefault(path.stem, []).append(path)
-
-    errors = validate_machine_data(default, 'machines/default.json', require_git=True)
-    for _hostname, paths in sorted(sources.items()):
-        data: dict = {}
-        for path in paths:
-            if path == default_path:
-                file_data = default
-            else:
-                try:
-                    file_data = json.loads(path.read_text())
-                except (OSError, json.JSONDecodeError) as exc:
-                    if path.is_relative_to(PRIVATE_ROOT):
-                        # The general JSON check only walks this repository.
-                        errors.append(f'{_machine_label(path)}: {exc}')
-                    continue
-                errors.extend(validate_machine_data(file_data, _machine_label(path)))
-            data = _deep_merge(data, file_data)
-        label = _machine_label(paths[-1])
+    errors = validate_machine_data(default, _machine_label(default_path), require_git=True)
+    for path in sorted(machines_dir.glob('*.json')):
+        label = _machine_label(path)
+        if path == default_path:
+            data = default
+        else:
+            try:
+                data = json.loads(path.read_text())
+            except (OSError, json.JSONDecodeError) as exc:
+                # The general JSON check only walks this repository.
+                errors.append(f'{label}: {exc}')
+                continue
+            errors.extend(validate_machine_data(data, label))
 
         merged = _deep_merge(default, data)
         merged_git = merged.get('git')
@@ -505,6 +504,31 @@ def check_machine_configs() -> list[str]:
                     ref_path,
                     f'references SSH key {key_name!r} that is not enabled for signing',
                 )
+    return errors
+
+
+def check_machine_configs() -> list[str]:
+    """Validate machine profiles: the CI fixture, and the private overlay's.
+
+    Machine profiles live only in the private overlay (PRIVATE_ROOT/machines),
+    so a machines/ directory in this repository is an error: the installer
+    ignores it, and its presence means a profile was put in the wrong place.
+    """
+    errors: list[str] = []
+    if (REPO_ROOT / 'machines').exists():
+        errors.append(
+            'machines/: machine profiles live only in the private overlay '
+            f'({PRIVATE_ROOT / "machines"}); move them there'
+        )
+
+    errors.extend(validate_machines_dir(FIXTURE_PRIVATE_ROOT / 'machines'))
+    private_machines = PRIVATE_ROOT / 'machines'
+    if private_machines.resolve() == (FIXTURE_PRIVATE_ROOT / 'machines').resolve():
+        pass  # DOTFILES_PRIVATE_ROOT points at the fixture; validated above.
+    elif private_machines.is_dir():
+        errors.extend(validate_machines_dir(private_machines))
+    else:
+        print(f'[info] no private overlay machines at {private_machines}; validated the fixture only')
     return errors
 
 
@@ -563,13 +587,13 @@ def check_install_dry_run() -> bool:
                 'XDG_DATA_HOME': str(home / '.local/share'),
                 'XDG_CACHE_HOME': str(home / '.cache'),
                 'XDG_STATE_HOME': str(home / '.local/state'),
-                # This runner's real hostname is never enrolled in
-                # machines/, and installers now fail fast on unenrolled
-                # hostnames (see get_machine_config()). Point at
-                # machines/default.json itself so the dry run exercises
-                # the normal "hostname has a dedicated file" path
-                # instead of tripping that check.
-                'DOTFILES_MACHINE_HOSTNAME': 'default',
+                # Machine profiles live only in the private overlay,
+                # which CI does not have, and installers fail fast on an
+                # unenrolled hostname (see get_machine_config()). Use the
+                # fixture overlay and its enrolled hostname, so the dry
+                # run behaves the same here and in CI.
+                'DOTFILES_PRIVATE_ROOT': str(FIXTURE_PRIVATE_ROOT),
+                'DOTFILES_MACHINE_HOSTNAME': FIXTURE_HOSTNAME,
             }
         )
         try:

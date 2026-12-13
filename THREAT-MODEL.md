@@ -9,13 +9,14 @@ Personal dotfiles for one owner's workstations: macOS, Arch-based Linux (Omarchy
 plus a PowerShell bootstrap for Windows (`windows/`). Python installers (`script/install.py`, `*/install.py`) run
 as the owner, use sudo for system files, download and run upstream installers, and write shell rc files,
 SSH/1Password/git signing config and coding-agent configs and permissions. The repository is public on GitHub;
-private details live in a separate private overlay checkout that the installers and shells merge in.
+private details and every machine profile (`machines/*.json`) live in a separate private overlay checkout
+that the installers and shells merge in.
 `tests/`, `script/check.py` and the CI workflow do not ship to a machine. CI runs checks, a dry-run install and
 a small real Ubuntu install on GitHub-hosted runners; it never runs the full installer.
 
 Deployment facts:
 - Each machine has one human user, the owner; the installer refuses to run on a machine without a
-  `machines/<hostname>.json` (`script/helpers.py` `get_machine_config`). A shared multi-user machine is
+  `machines/<hostname>.json` in the private overlay (`script/helpers.py` `get_machine_config`). A shared multi-user machine is
   not a target, but is in scope as a hostile-neighbour case.
 - `.github/workflows/ci.yml` references no repository secrets and sets `permissions: contents: read`.
 - Coding agents (Claude Code, Codex, OpenCode, Gemini, Copilot, pi) are used on third-party repositories,
@@ -43,7 +44,7 @@ Deployment facts:
   Trusted for: nothing until the owner merges.
 - P4 Other local user on the same machine. Controls: files they can write in shared locations
   (`/tmp`, world-writable dirs), local sockets they can connect to. Trusted for: nothing.
-- P5 Owner. Controls: the repository, the private overlay, `machines/*.json`, 1Password vaults, the
+- P5 Owner. Controls: the repository, the private overlay (including `machines/*.json`), 1Password vaults, the
   command line of every installer. Trusted for: everything.
 
 ## Assets
@@ -124,6 +125,10 @@ Deployment facts:
     `COPY --from=...@sha256:`, `claude-docker/sync-image/Dockerfile` `FROM ...@sha256:`.
   - I5 The installer refuses an unenrolled hostname instead of falling back to `machines/default.json`
     (which has no keys and would silently disable signing). Enforced: `script/helpers.py` `get_machine_config`.
+  - I5a Machine profiles are read only from the private overlay, so a P3 change to this repository can
+    neither see nor add to the settings that pick SSH keys, signing keys and remote access; a `machines/`
+    directory here is ignored. Enforced: `script/helpers.py` `get_machine_config`; `script/check.py`
+    `check_machine_configs` fails if one appears.
 - sinks: `bash -c "curl ... | bash"` (`claude/install.py` `main`), `sh -c "curl ... | sh"`
   (`oh-my-zsh/install.py`), `Invoke-RestMethod ... | Invoke-Expression` (`windows/bootstrap-phase1.ps1`),
   `sudo tee` of root-owned files (`script/install.py` `sudo_write`, `script/helpers.py` `sudo_write_file`),
@@ -131,7 +136,7 @@ Deployment facts:
 
 ### S2 Secrets, SSH and signing
 - paths: `ssh/**`, `sshd/**`, `1password/**`, `secretive/**`, `fnox/**`, `git/**`,
-  `script/provider_credential.py`, `machines/*.json`
+  `script/provider_credential.py`, the overlay's `machines/*.json` (out of this repository)
 - reached by: P4, P2 (through agent processes running as the owner), P5
 - input: machine config (`ssh.keys`, `ssh.aiKey`, `providers.*`, `remoteAccess.allowFrom`), `op read`
   output, local socket connections
@@ -245,6 +250,7 @@ Deployment facts:
 - G1 Every installer honours `--dry-run`: no file, package or sudo write happens in dry-run mode.
   Enforced: `script/helpers.py` `is_dry_run`, `write_file`, `sudo_write_file`, `run_cmd`;
   `script/install.py` `bootstrap_linux`.
-- G2 Machine-specific behaviour comes only from the current host's `machines/<hostname>.json` merged with the
-  private overlay's; no fallback to another machine. Enforced: `script/helpers.py` `get_machine_config`,
+- G2 Machine-specific behaviour comes only from the current host's `machines/<hostname>.json` merged over
+  `machines/default.json`, both in the private overlay; no fallback to another machine, and nothing from
+  this repository. Enforced: `script/helpers.py` `get_machine_config`,
   `get_provider_credential`.

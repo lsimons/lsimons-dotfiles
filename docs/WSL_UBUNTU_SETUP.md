@@ -35,8 +35,9 @@ depends on that.
 ```bash
 mkdir -p ~/git/lsimons && cd ~/git/lsimons        # on the Linux filesystem, not /mnt/c
 git clone https://github.com/lsimons/lsimons-dotfiles.git
+git clone https://github.com/lsimons/lsimons-dotfiles-private.git
 cd lsimons-dotfiles
-hostname -s                                        # enroll: create machines/<this>.json
+hostname -s                                        # enroll: create ../lsimons-dotfiles-private/machines/<this>.json
 ./script/install.py --dry-run
 ./script/install.py
 ```

@@ -103,8 +103,10 @@ class GetProviderCredentialTests(unittest.TestCase):
 class ProviderCredentialCliTests(unittest.TestCase):
     """Exercise the CLI shell wrappers actually invoke, end-to-end.
 
-    test_unknown_provider pins DOTFILES_MACHINE_HOSTNAME to an enrolled
-    machine (machines/paddo.json) that has no providers.<provider> entry.
+    test_unknown_provider points DOTFILES_PRIVATE_ROOT at the fixture
+    overlay and pins DOTFILES_MACHINE_HOSTNAME to its enrolled machine
+    (tests/fixtures/private-overlay/machines/ci.json), which has no
+    providers.<provider> entry.
     Without that, the test would depend on whatever host it happens to
     run on: an unenrolled hostname (e.g. any CI runner) fails closed at
     the machine-enrollment check in get_machine_config() before the
@@ -122,7 +124,11 @@ class ProviderCredentialCliTests(unittest.TestCase):
 
     def test_unknown_provider_exits_nonzero_with_no_stdout(self):
         script = REPO_ROOT / "script" / "provider_credential.py"
-        env = {**os.environ, "DOTFILES_MACHINE_HOSTNAME": "paddo"}
+        env = {
+            **os.environ,
+            "DOTFILES_PRIVATE_ROOT": str(REPO_ROOT / "tests" / "fixtures" / "private-overlay"),
+            "DOTFILES_MACHINE_HOSTNAME": "ci",
+        }
         result = subprocess.run(
             [sys.executable, str(script), "totally-unsupported-provider"],
             capture_output=True,

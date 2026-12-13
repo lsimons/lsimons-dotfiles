@@ -78,23 +78,18 @@ class CodexTomlOverlayTests(unittest.TestCase):
 
 
 class PrivateMachineValidationTests(unittest.TestCase):
-    def test_private_machine_file_is_validated_merged_over_public_one(self):
+    def test_private_machine_file_is_validated_merged_over_private_defaults(self):
         with tempfile.TemporaryDirectory() as temp_dir:
-            repo_root = Path(temp_dir) / "public"
             private_root = Path(temp_dir) / "private"
-            (repo_root / "machines").mkdir(parents=True)
             (private_root / "machines").mkdir(parents=True)
-            (repo_root / "machines" / "default.json").write_text(
-                json.dumps({"git": {"user": {"name": "N", "email": "e@example.com"}}})
+            (private_root / "machines" / "default.json").write_text(
+                json.dumps({"git": {"user": {"name": "N", "email": "e@example.com", "signingkey": None}}})
             )
             (private_root / "machines" / "work-laptop.json").write_text(
                 json.dumps({"git": {"user": {"signingkey": "missing-key"}}})
             )
 
-            with (
-                mock.patch.object(check, "REPO_ROOT", repo_root),
-                mock.patch.object(check, "PRIVATE_ROOT", private_root),
-            ):
+            with mock.patch.object(check, "PRIVATE_ROOT", private_root):
                 errors = check.check_machine_configs()
 
         self.assertTrue(
@@ -104,6 +99,40 @@ class PrivateMachineValidationTests(unittest.TestCase):
                 for error in errors
             ),
             errors,
+        )
+
+    def test_overlay_without_defaults_is_an_error(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            private_root = Path(temp_dir) / "private"
+            (private_root / "machines").mkdir(parents=True)
+            (private_root / "machines" / "laptop.json").write_text("{}")
+
+            with mock.patch.object(check, "PRIVATE_ROOT", private_root):
+                errors = check.check_machine_configs()
+
+        self.assertTrue(
+            any(error.startswith("private:machines/default.json") for error in errors), errors
+        )
+
+    def test_public_machines_directory_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            repo_root = Path(temp_dir) / "public"
+            (repo_root / "machines").mkdir(parents=True)
+            (repo_root / "machines" / "laptop.json").write_text("{}")
+
+            with (
+                mock.patch.object(check, "REPO_ROOT", repo_root),
+                mock.patch.object(check, "PRIVATE_ROOT", Path(temp_dir) / "no-overlay"),
+            ):
+                errors = check.check_machine_configs()
+
+        self.assertTrue(any(error.startswith("machines/:") for error in errors), errors)
+
+    def test_fixture_overlay_is_valid(self):
+        """The dry run's stand-in overlay must pass the same validation."""
+        self.assertEqual(check.validate_machines_dir(check.FIXTURE_PRIVATE_ROOT / "machines"), [])
+        self.assertTrue(
+            (check.FIXTURE_PRIVATE_ROOT / "machines" / f"{check.FIXTURE_HOSTNAME}.json").is_file()
         )
 
 

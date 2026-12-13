@@ -693,11 +693,12 @@ def link_private_overlay():
     """Link the private overlay checkout where the shells look for it.
 
     bashrc/zshrc source topic files from $XDG_CONFIG_HOME/dotfiles/private
-    as well as ~/.dotfiles. The overlay is optional, so its absence is only
-    reported.
+    as well as ~/.dotfiles. get_machine_config() already refuses to run
+    without the overlay's machine profiles, so a missing directory here is
+    only reported.
     """
     if not PRIVATE_ROOT.is_dir():
-        info(f"No private overlay at {PRIVATE_ROOT}; using the public configuration only")
+        info(f"No private overlay at {PRIVATE_ROOT}; nothing to link")
         return True
     return link_file(PRIVATE_ROOT, XDG_CONFIG_HOME / 'dotfiles' / 'private')
 
