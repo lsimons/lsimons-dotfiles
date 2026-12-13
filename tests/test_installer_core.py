@@ -162,6 +162,22 @@ class InstallerCoreTests(unittest.TestCase):
             self.assertEqual(content.count("[settings]"), 1)
             self.assertIn('minimum_release_age = "7d"', content)
 
+    def test_toml_list_value_is_written_and_idempotent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config.toml"
+            config.write_text('[settings]\ndisable_tools = []\n')
+
+            helpers.set_toml_value(
+                config, "settings", "disable_tools", ["npm:freebuff"]
+            )
+            first = config.read_text()
+            helpers.set_toml_value(
+                config, "settings", "disable_tools", ["npm:freebuff"]
+            )
+
+            self.assertIn('disable_tools = ["npm:freebuff"]', first)
+            self.assertEqual(config.read_text(), first)
+
     def test_symlink_mappings_expand_all_xdg_directories(self):
         with tempfile.TemporaryDirectory() as tmp:
             topic = Path(tmp)

@@ -324,6 +324,14 @@ request, and a version it picks for a prefix still has to pass the 7-day
 the lockfile still installs (and is then added). The file is per machine
 and not in this repository.
 
+The `mise` topic also sets `settings.disable_tools` in
+`~/.config/mise/config.toml` to `["npm:freebuff"]`. Omarchy's
+`/etc/mise/conf.d/omarchy-tools.toml` declares freebuff, and its
+releases since 0.0.99 come from a private repository and so carry no npm
+provenance. aube's trust policy rejects that as a downgrade, so installing
+or upgrading it fails. `mise lock` ignores `disable_tools` and still tries
+to lock it. The topic owns the whole `disable_tools` list.
+
 Globals installed by hand get the same 7-day window: the `node` topic
 sets npm's `min-release-age=7` (days, in `~/.npmrc`) and pnpm's
 `minimum-release-age=10080` (minutes, in pnpm's global config), so
