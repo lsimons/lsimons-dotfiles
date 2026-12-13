@@ -1,0 +1,5 @@
+# Preferred terminals for xdg-terminal-exec, which GNOME (Ctrl+Alt+T) and
+# desktop entries with Terminal=true launch through. Linked to
+# ~/.config/xdg-terminals.list by gnome/install.py; a terminal that is not
+# installed is skipped, falling back to the system's list (Ptyxis).
+com.mitchellh.ghostty.desktop

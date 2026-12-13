@@ -1,0 +1,3 @@
+# GNOME as a Linux desktop of its own (Ubuntu Desktop). The installer
+# skips itself where gnome-shell is absent, such as Omarchy.
+linux-desktop
