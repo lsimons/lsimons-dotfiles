@@ -7,3 +7,4 @@ macos: config.symlink -> $HOME/Library/Application Support/com.mitchellh.ghostty
 linux: config.symlink -> $XDG_CONFIG_HOME/ghostty/config
 LSD-Warm-Dark.symlink -> $XDG_CONFIG_HOME/ghostty/themes/LSD Warm Dark
 LSD-Warm-Light.symlink -> $XDG_CONFIG_HOME/ghostty/themes/LSD Warm Light
+linux: platform-linux.symlink -> $XDG_CONFIG_HOME/ghostty/platform
