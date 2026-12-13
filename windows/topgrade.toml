@@ -10,4 +10,16 @@
 # globals with `pnpm add -g <pkg>@^N` or `mise use -g npm:<pkg>@N`. ccusage is
 # a mise npm tool (see install-claude-settings.ps1), which the `mise` step
 # upgrades within its pinned major.
-disable = ["system"]
+#
+# `gem` and `skills` are off for the same reasons as in the topgrade/
+# topic's config, since ruby and node come from mise here too: `gem update
+# --user-install` leaves native extensions that break when mise replaces
+# ruby with a newer patch release, and a stray global npm `skills` CLI
+# under a node version that is no longer active fails the step.
+disable = ["system", "gem", "skills"]
+
+# Never prompt "Retry? (y/N)" on a failed step; keep runs non-interactive.
+ask_retry = false
+
+# Clean up temporary/old files at the end of a run.
+cleanup = true

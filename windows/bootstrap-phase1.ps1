@@ -292,7 +292,9 @@ Invoke-Step "Install Zed theme and settings" {
   # Zed on Windows reads config from %APPDATA%\Zed. Install the shared
   # "LSD Warm" theme (same colours as the macOS zed/ topic) and a minimal
   # Windows-specific settings file that selects it. Settings are kept
-  # separate from the macOS topic on purpose -- this only carries the look.
+  # separate from the zed/ topic's settings.json.base on purpose: this takes
+  # its look, panel layout and Quarto file type, but not the agent, model
+  # and Copilot settings or the Unix terminal PATH.
   $zedDir = Join-Path $env:APPDATA 'Zed'
   Copy-IfChanged `
     -Source (Join-Path $dotfilesRoot 'zed\lsd-warm.json.symlink') `

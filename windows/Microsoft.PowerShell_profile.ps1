@@ -23,6 +23,17 @@ if (Get-Command micro -ErrorAction SilentlyContinue) {
   $env:GIT_EDITOR = 'micro'
 }
 
+# --- Python REPL history ---
+# The python/ topic's pythonrc keeps REPL history under XDG_STATE_HOME,
+# but it imports readline, which Windows CPython does not have. The REPL
+# that Python 3.13+ ships does completion and history by itself, and reads
+# its history file location from PYTHON_HISTORY. Python does not create
+# the directory.
+$pythonState = Join-Path $env:XDG_STATE_HOME 'python'
+if (-not (Test-Path $pythonState)) { New-Item -ItemType Directory -Force -Path $pythonState | Out-Null }
+$env:PYTHON_HISTORY = Join-Path $pythonState 'history'
+Remove-Variable pythonState
+
 # --- PSReadLine ---
 if (Get-Module -ListAvailable -Name PSReadLine) {
   Import-Module PSReadLine

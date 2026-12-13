@@ -18,5 +18,24 @@
     "mode": "light",
     "light": "Colored Zed Icons Theme Light",
     "dark": "Colored Zed Icons Theme Light"
+  },
+  "cli_default_open_behavior": "new_window",
+  "file_types": {
+    "Markdown": ["qmd"]
+  },
+  "project_panel": {
+    "dock": "right"
+  },
+  "outline_panel": {
+    "dock": "right"
+  },
+  "collaboration_panel": {
+    "dock": "right"
+  },
+  "git_panel": {
+    "dock": "right"
+  },
+  "agent": {
+    "dock": "left"
   }
 }

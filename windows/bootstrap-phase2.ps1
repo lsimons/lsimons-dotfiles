@@ -176,6 +176,16 @@ Invoke-Step "Configure git identity and SSH commit signing" {
   git config --global push.followTags            true
   git config --global core.autocrlf              input
   git config --global pull.rebase                false
+  # From git/config.template on macOS and Linux.
+  git config --global push.autoSetupRemote       true
+  git config --global alias.st 'status'
+  git config --global alias.co 'checkout'
+  git config --global alias.br 'branch'
+  git config --global alias.ci 'commit'
+  git config --global alias.pu 'push'
+  git config --global alias.pl 'pull'
+  git config --global alias.ss 'stash save'
+  git config --global alias.lg "log --graph --pretty=format:'%Cred%h%Creset -%C(yellow)%d%Creset %s %Cgreen(%cr) %C(bold blue)<%an>%Creset' --abbrev-commit"
 
   Write-Ok "git identity: $GitName <$GitEmail>"
   Write-Ok "allowed signers: $allowedSigners"

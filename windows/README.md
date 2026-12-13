@@ -20,7 +20,7 @@ For the rationale (why native-only, why these tools, constraints), see
 | `scoopfile.json` | Declarative Scoop manifest (CLI toolchain) |
 | `Microsoft.PowerShell_profile.ps1` | PowerShell profile (copied into `$PROFILE` paths) |
 | `WindowsTerminal-settings.json` | Windows Terminal settings (copied into LocalState) |
-| `Zed-settings.json` | Zed settings for this VM (copied into `%APPDATA%\Zed`; selects the LSD Warm theme) |
+| `Zed-settings.json` | Zed settings for this VM (copied into `%APPDATA%\Zed`; the LSD Warm theme, panel layout and Quarto file type from `zed/settings.json.base`) |
 
 ## Prereqs
 
@@ -356,6 +356,23 @@ the Windows side needs two things this directory provides:
 
 Inside WSL, `git` signs through `ssh-keygen` against that bridged agent
 rather than through `op-ssh-sign`, which only ships with the desktop app.
+
+## Config files from the topics
+
+The Windows files are maintained separately, not generated from the
+macOS/Linux topics. They take from the topics what applies on Windows,
+and are brought back in line by hand:
+
+| Topic config | On Windows |
+|---|---|
+| `micro/`, `zed/` theme | Copied as-is by phase 1 |
+| `zed/settings.json.base` | Look, panel layout, `.qmd` as Markdown in `Zed-settings.json`. Not the agent/model/Copilot settings or the terminal `PATH` |
+| `zed/keymap.json.symlink` | Not used: its one binding is the macOS `` cmd-` `` |
+| `topgrade/topgrade.toml.symlink` | `gem`/`skills` disabled, `ask_retry`, `cleanup` in `topgrade.toml`. Not the containers, shell, brew or agent-skills settings |
+| `git/config.template` | Phase 2 sets the same settings and aliases with `git config --global`. Credentials stay with Git for Windows' Credential Manager; the profile sets `GIT_EDITOR` |
+| `python/pythonrc.symlink` | Not used: it imports `readline`, which Windows CPython lacks. The profile sets `PYTHON_HISTORY` to the same XDG state file |
+| `ssh/config.symlink` | Not used: it configures the 1Password agent socket, a warning Windows OpenSSH 9.5 does not have, and agent forwarding to personal hosts |
+| `mise/miserc.toml.symlink` | Not used: it only ignores Omarchy's system mise config |
 
 ## Idempotency
 
