@@ -185,6 +185,7 @@
   },
   "cleanupPeriodDays": 3650000,
   "disableClaudeAiConnectors": true,
+  "syncClaudeAiSkills": false,
   "enableWorkflows": false,
   "enableArtifact": false,
   "skillOverrides": {
