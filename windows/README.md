@@ -136,7 +136,10 @@ cd ~\git\lsimons-dotfiles\windows
 Tools that are not yet available for Windows/ARM64 via mise will warn and be skipped.
 On x64 they all install.
 
-Phase 3 also sets npm's and pnpm's 7-day release-age window and finishes with
+Like the `node/` topic on macOS and Linux, phase 3 pins node to 24, the
+last major that bundles corepack, and enables pnpm through corepack at the
+version `node/install.py` pins. It also sets npm's and pnpm's 7-day
+release-age window and finishes with
 `mise lock --global --platform windows-<arch>`, which checksum-locks every
 global mise tool (ccusage from phase 2 included) in `~/.config/mise/mise.lock`.
 From then on `mise use -g` and `mise upgrade` (topgrade) keep that file

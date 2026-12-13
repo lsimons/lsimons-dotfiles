@@ -56,9 +56,11 @@ if (-not (Get-Command mise -ErrorAction SilentlyContinue)) {
 # Runtimes and CLI tools managed by mise.
 # Tools that fail (e.g. not yet in the mise registry on Windows/ARM64) emit
 # a warning and are skipped so the rest of the installs still proceed.
+# node is pinned to 24 like node/install.py on macOS and Linux: Node 25+
+# no longer bundles corepack, which provides pnpm below.
 $tools = @(
   'fnox@latest',
-  'node@lts',
+  'node@24',
   'python@latest',
   'go@latest',
   'rust@latest',
@@ -93,6 +95,31 @@ foreach ($tool in $tools) {
 }
 
 # ---------------------------------------------------------------------------
+# pnpm via corepack (mirrors node/install.py)
+# ---------------------------------------------------------------------------
+
+# The pnpm corepack runs outside a project with its own `packageManager`
+# field. Exact on purpose: without a pin, corepack's first `pnpm` call
+# fetches npm's `latest` (no release-age soak) and records it as the
+# default. Keep in step with PNPM_VERSION in node/install.py (a unit test
+# checks); Renovate bumps both.
+# renovate: datasource=npm depName=pnpm
+$PnpmVersion = '12.27.0'
+
+Invoke-Step "corepack: enable pnpm $PnpmVersion" {
+  $failed = $false
+  foreach ($corepackArgs in @(@('enable', 'pnpm'), @('install', '--global', "pnpm@$PnpmVersion"))) {
+    mise exec -- corepack @corepackArgs
+    if ($LASTEXITCODE -ne 0) {
+      Write-WarnMsg "corepack $($corepackArgs -join ' ') failed (exit $LASTEXITCODE)"
+      $failed = $true
+      break
+    }
+  }
+  if (-not $failed) { Write-Ok "pnpm $PnpmVersion enabled via corepack" }
+}
+
+# ---------------------------------------------------------------------------
 # npm / pnpm release-age window (mirrors node/install.py)
 # ---------------------------------------------------------------------------
 
@@ -104,9 +131,14 @@ $releaseAgeSettings = @(
   @{ Tool = 'npm';  Key = 'min-release-age';     Value = '7';     Location = 'user' },
   @{ Tool = 'pnpm'; Key = 'minimum-release-age'; Value = '10080'; Location = 'global' }
 )
+# pnpm is a corepack shim; never let it stop at a download prompt.
+$env:COREPACK_ENABLE_DOWNLOAD_PROMPT = '0'
 foreach ($s in $releaseAgeSettings) {
   Invoke-Step "$($s.Tool) $($s.Key)=$($s.Value)" {
-    if (-not (mise exec -- where.exe $s.Tool 2>$null)) {
+    # `mise which`, not `where.exe`: a leftover mise shim for a binary the
+    # active node no longer provides would pass where.exe and then fail.
+    mise which $s.Tool *> $null
+    if ($LASTEXITCODE -ne 0) {
       Write-Info "$($s.Tool) not installed; skipping"
       return
     }

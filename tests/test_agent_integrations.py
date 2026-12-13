@@ -255,6 +255,29 @@ class NpmToolTests(unittest.TestCase):
             [{"datasource": "npm", "depName": "pnpm", "currentValue": module.PNPM_VERSION}],
         )
 
+    def test_windows_pnpm_pin_matches_node_install_and_renovate_tracks_it(self):
+        """windows/bootstrap-phase3.ps1 enables the same corepack pnpm as node/install.py."""
+        module = load_module("node_install_test", REPO_ROOT / "node/install.py")
+        manager = next(
+            m
+            for m in self.custom_managers
+            if m["description"].startswith("Pinned versions:")
+        )
+        phase3 = "windows/bootstrap-phase3.ps1"
+        self.assertTrue(
+            any(re.search(p.strip("/"), phase3) for p in manager["managerFilePatterns"]),
+            f"{phase3} is not scanned by the Pinned versions manager",
+        )
+        (pattern,) = _renovate_patterns(manager)
+        found = [
+            {k: v for k, v in m.groupdict().items() if v is not None}
+            for m in pattern.finditer((REPO_ROOT / phase3).read_text())
+        ]
+        self.assertEqual(
+            found,
+            [{"datasource": "npm", "depName": "pnpm", "currentValue": module.PNPM_VERSION}],
+        )
+
     def test_pi_spec_names_the_package_it_migrates(self):
         sys.path.insert(0, str(REPO_ROOT / "script"))
         import helpers

@@ -9,9 +9,9 @@
       "matchStrings": ["#\\s*renovate:\\s*datasource=(?<datasource>[a-z-]+)\\s+depName=(?<depName>\\S+)(?:\\s+packageName=(?<packageName>\\S+))?\\s+currentValue=(?<currentValue>\\S+)[ \\t]*\\r?\\n[^\\n]*?=\\s*[\"'](?<currentDigest>[0-9a-f]{40})[\"']"]
     },
     {
-      "description": "Pinned versions: a `# renovate: datasource=... depName=... [extractVersion=...]` comment on the line above an assignment (`=`, or `:` in YAML) of a quoted version, in the installers and the CI workflow.",
+      "description": "Pinned versions: a `# renovate: datasource=... depName=... [extractVersion=...]` comment on the line above an assignment (`=`, or `:` in YAML) of a quoted version, in the installers, the Windows PowerShell bootstrap scripts and the CI workflow.",
       "customType": "regex",
-      "managerFilePatterns": ["/\\.py$/", "/(^|/)\\.github/workflows/[^/]+\\.ya?ml$/"],
+      "managerFilePatterns": ["/\\.py$/", "/^windows/.+\\.ps1$/", "/(^|/)\\.github/workflows/[^/]+\\.ya?ml$/"],
       "matchStrings": ["#\\s*renovate:\\s*datasource=(?<datasource>[a-z-]+)\\s+depName=(?<depName>\\S+)(?:\\s+extractVersion=(?<extractVersion>\\S+))?[ \\t]*\\r?\\n[^\\n]*?[=:]\\s*[\"'](?<currentValue>[^\"'\\s]+)[\"']"]
     },
     {
