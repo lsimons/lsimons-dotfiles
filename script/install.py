@@ -334,7 +334,9 @@ DEBIAN_BOOTSTRAP_PACKAGES = [
 # signing key. Adding them is the Debian analogue of installing yay: it is
 # what puts the rest of the packages within reach of `ensure_package`.
 #
-# `source` is formatted with the dpkg architecture and the keyring path.
+# `source` is formatted with the dpkg architecture and the keyring path,
+# and `source` and `key_url` with the release's `distro` (ubuntu, debian)
+# and `codename` (resolute, trixie) for vendors that publish per release.
 # `fingerprints` lists every primary key the downloaded key file must hold,
 # exactly, before it is written; each list cites where it was published.
 # `extra_files` are (path, url, check) triples written once when absent;
@@ -414,7 +416,49 @@ APT_REPOS = [
             ),
         ],
     },
+    {
+        'name': 'Tailscale',
+        # The same key is served for every release; the URL carries the
+        # codename only because that is how Tailscale lays out the repo.
+        'key_url': 'https://pkgs.tailscale.com/stable/{distro}/{codename}.noarmor.gpg',
+        # "Tailscale Inc. (Package repository signing key)
+        # <info@tailscale.com>". Tailscale does not publish the
+        # fingerprint on its install page; this is the key its install.sh
+        # put in /usr/share/keyrings/tailscale-archive-keyring.gpg on an
+        # Ubuntu 26.04 machine (December 2026), the same one
+        # pkgs.tailscale.com serves.
+        'fingerprints': ['2596A99EAAB33821893C0A79458CA832957F5868'],
+        'keyring': APT_KEYRINGS_DIR / 'tailscale-archive-keyring.gpg',
+        'source': (
+            'deb [arch={arch} signed-by={keyring}] '
+            'https://pkgs.tailscale.com/stable/{distro} {codename} main'
+        ),
+        # The file name install.sh uses, so a machine set up by hand ends
+        # up with this single entry instead of two for the same URI.
+        'list': APT_SOURCES_DIR / 'tailscale.list',
+    },
 ]
+
+
+def apt_release(os_release=Path('/etc/os-release')):
+    """The `distro` and `codename` vendor repositories key their suites on.
+
+    An Ubuntu derivative (Mint, Pop!_OS) reports its Ubuntu base through
+    UBUNTU_CODENAME, and vendors only publish for Ubuntu and Debian
+    themselves, so that base wins over the derivative's own ID.
+    Missing fields come back empty (a container without the file).
+    """
+    fields = {}
+    try:
+        text = os_release.read_text()
+    except OSError:
+        text = ''
+    for raw in text.splitlines():
+        key, _, value = raw.partition('=')
+        fields[key] = value.strip().strip('"\'')
+    if fields.get('UBUNTU_CODENAME'):
+        return {'distro': 'ubuntu', 'codename': fields['UBUNTU_CODENAME']}
+    return {'distro': fields.get('ID', ''), 'codename': fields.get('VERSION_CODENAME', '')}
 
 
 def pacman_has(package):
@@ -528,7 +572,7 @@ class UntrustedDownload(Exception):
         return f"{self.args[0]} failed its integrity check (see the error above); nothing written"
 
 
-def ensure_apt_repo(repo, arch):
+def ensure_apt_repo(repo, arch, release=None):
     """Add one vendor apt repository if it is not already configured.
 
     The keyring and any extra files are written once and then left
@@ -545,17 +589,19 @@ def ensure_apt_repo(repo, arch):
                 return True
             return False
 
+    release = release if release is not None else apt_release()
     changed = False
     keyring = repo['keyring']
     if not keyring.exists():
         info(f"Adding the {repo['name']} apt signing key...")
-        key = fetch_url(repo['key_url'])
-        if not verify_fingerprints(key, repo['fingerprints'], repo['key_url']):
-            raise UntrustedDownload(repo['key_url'])
+        key_url = repo['key_url'].format(**release)
+        key = fetch_url(key_url)
+        if not verify_fingerprints(key, repo['fingerprints'], key_url):
+            raise UntrustedDownload(key_url)
         sudo_write(keyring, dearmor(key))
         changed = True
 
-    source = repo['source'].format(arch=arch, keyring=keyring) + '\n'
+    source = repo['source'].format(arch=arch, keyring=keyring, **release) + '\n'
     sources_list = repo['list']
     if not sources_list.exists() or sources_list.read_text() != source:
         info(f"Adding the {repo['name']} apt repository...")

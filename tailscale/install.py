@@ -9,9 +9,9 @@ other machine is a client. So it installs everywhere there is a package:
   bundles the daemon and the menu-bar UI;
 * Arch: the `tailscale` package, with `tailscaled` enabled as a system
   service;
-* Debian/Ubuntu: nothing. Ubuntu's archive has no Tailscale and the
-  vendor apt repository is not part of this repo's bootstrap, so the
-  topic warns and moves on.
+* Debian/Ubuntu: the `tailscale` package from Tailscale's own apt
+  repository, which `script/install.py`'s bootstrap configures (Ubuntu's
+  archive has no Tailscale). The package enables `tailscaled` itself.
 
 Joining the tailnet (`tailscale up`) opens a browser for the identity
 provider and is the one interactive step; it is left to the user.
@@ -44,6 +44,7 @@ def install_tailscale():
         cask=True,
         macos_app="Tailscale",
         pacman="tailscale",
+        apt="tailscale",
         command="tailscale",
         optional=True,
     )

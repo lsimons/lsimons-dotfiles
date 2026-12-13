@@ -519,6 +519,43 @@ def apt_install(package):
         return False
 
 
+def snap_is_installed(name):
+    """Check whether a snap is installed.
+
+    In dry-run mode, reports snaps as absent, like the other probes. A
+    machine without snapd has no snaps, so that answers no too.
+    """
+    if _DRY_RUN:
+        dry(f"probe snap '{name}' as absent")
+        return False
+    if not command_exists("snap"):
+        return False
+    result = subprocess.run(
+        ["snap", "list", name], capture_output=True, text=True, check=False
+    )
+    return result.returncode == 0
+
+
+def snap_install(name, classic=False):
+    """Install a snap with `sudo snap install`.
+
+    `classic` is for snaps published with classic confinement, which
+    snapd refuses to install without `--classic`. Returns True on success.
+    """
+    cmd = ["sudo", "snap", "install", name] + (["--classic"] if classic else [])
+    if _DRY_RUN:
+        dry(f"would run: {' '.join(cmd)}")
+        return True
+    if not command_exists("snap"):
+        error(f"snap not found; cannot install the {name} snap without snapd")
+        return False
+    try:
+        subprocess.run(cmd, check=True)
+        return True
+    except subprocess.CalledProcessError:
+        return False
+
+
 def _mise_install(tool):
     """Install a tool globally with mise, the fallback where no native
     package exists (most CLI tools on Debian/Ubuntu, whose apt is stale).
@@ -580,6 +617,8 @@ def ensure_package(
     pacman_repo=None,
     aur=None,
     apt=None,
+    snap=None,
+    snap_classic=False,
     mise=None,
     command=None,
     macos_app=None,
@@ -592,7 +631,10 @@ def ensure_package(
     macOS only), then the platform's own package database.
 
     Package names are per-platform: `brew`/`cask` for macOS, `pacman`/`aur`
-    for Arch, `apt` for Debian and Ubuntu. `mise` names a tool in the mise
+    for Arch, `apt` for Debian and Ubuntu. `snap` (with `snap_classic` for
+    classic confinement) is Debian/Ubuntu's choice when there is no `apt`
+    name: for desktop apps whose vendor publishes a snap and nothing for
+    apt. `mise` names a tool in the mise
     registry (or a `github:owner/repo` spec) and is the fallback for any
     platform without a native name: in practice Debian/Ubuntu, whose apt
     carries few developer CLIs and old versions of those. A platform with
@@ -631,6 +673,12 @@ def ensure_package(
             return True
         info(f"Installing {label} via apt...")
         installed = apt_install(apt)
+    elif IS_DEBIAN and snap:
+        if snap_is_installed(snap):
+            success(f"{label} already installed")
+            return True
+        info(f"Installing {label} via snap...")
+        installed = snap_install(snap, classic=snap_classic)
     elif mise:
         info(f"Installing {label} via mise...")
         installed = _mise_install(mise)
