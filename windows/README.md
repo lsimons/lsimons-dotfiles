@@ -295,6 +295,11 @@ also applies to `npm install` / `pnpm install` in any project:
 topgrade
 ```
 
+After a major self-update (v17 to v18, for example) topgrade stops once
+at a "Continue?" prompt listing the breaking changes, and reads the answer
+from the console, not stdin. For an unattended run, set
+`$env:TOPGRADE_SKIP_BRKC_NOTIFY = 'true'` and pass `-y --no-ask-retry`.
+
 ### Verify
 
 ```powershell
