@@ -201,7 +201,7 @@ The installation script (`./script/install.py`) will:
 | `postgres/` | PostgreSQL 16 client, keg-only and **not linked** (a project puts `/opt/homebrew/opt/postgresql@16/bin` on its own PATH). **macOS only** |
 | `python/` | Python (via mise) + XDG config |
 | `quarto/` | Quarto (Homebrew cask; `quarto-cli-bin` from the AUR) |
-| `rex/` | [Rex](https://superlogical.com) personal server on Omarchy: the signed `[rex]` pacman repo, `rex.socket` + `rex.service` as user units, lingering on. Serving it on the tailnet is **opt-in per machine** via `remoteAccess.rex`. macOS GUI not set up yet. In any Rex terminal or SSH session used from another machine, `zed PATH` opens Zed on that machine over SSH (see Remote access) |
+| `rex/` | [Rex](https://superlogical.com) personal server on Omarchy (the signed `[rex]` pacman repo) and Ubuntu Desktop (Superlogical's apt repository, snapshot suite, pinned so Ubuntu's unrelated Perl `rex` never wins), `rex.socket` + `rex.service` as user units, lingering on. Serving it on the tailnet is **opt-in per machine** via `remoteAccess.rex`. macOS GUI not set up yet. In any Rex terminal or SSH session used from another machine, `zed PATH` opens Zed on that machine over SSH (see Remote access) |
 | `ruby/` | Ruby (via mise) |
 | `rust/` | Rust (via mise) + CARGO_HOME |
 | `secretive/` | [Secretive](https://github.com/maxgoedjen/secretive) (Secure Enclave SSH agent; cask, needs admin) and `age-plugin-se`. Key creation and GitHub registration stay manual; 1Password stays the default agent. **macOS only** |

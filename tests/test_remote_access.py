@@ -703,12 +703,38 @@ class RexTests(unittest.TestCase):
         for call in run.call_args_list:
             self.assertNotIn("restart", call.args[0])
 
-    def test_skips_off_omarchy(self):
+    def test_skips_where_neither_omarchy_nor_debian(self):
         with mock.patch.object(rex, "parse_dry_run"), mock.patch.object(
             rex, "is_omarchy", return_value=False
-        ), mock.patch.object(rex, "trust_signing_key") as trust:
+        ), mock.patch.object(rex, "IS_DEBIAN", False), mock.patch.object(
+            rex, "trust_signing_key"
+        ) as trust, mock.patch.object(rex, "configure_apt_repo") as apt:
             self.assertEqual(rex.main(), 0)
         trust.assert_not_called()
+        apt.assert_not_called()
+
+    def test_debian_uses_the_apt_repo(self):
+        with mock.patch.object(rex, "parse_dry_run"), mock.patch.object(
+            rex, "is_omarchy", return_value=False
+        ), mock.patch.object(rex, "IS_DEBIAN", True), mock.patch.object(
+            rex, "configure_apt_repo", return_value=True
+        ) as apt, mock.patch.object(rex, "trust_signing_key") as trust, mock.patch.object(
+            rex, "ensure_package", return_value=True
+        ) as pkg, mock.patch.object(rex, "enable_linger", return_value=True), mock.patch.object(
+            rex, "systemctl_enable", return_value=True
+        ), mock.patch.object(rex, "get_remote_access_config", return_value={}), mock.patch.object(
+            rex, "DROP_IN_PATH", self.drop_in
+        ):
+            self.assertEqual(rex.main(), 0)
+        apt.assert_called_once()
+        trust.assert_not_called()
+        self.assertEqual(pkg.call_args.kwargs["apt"], "rex")
+
+    def test_apt_pin_prefers_superlogical_and_blocks_other_rex(self):
+        content = rex.APT_PREFERENCES_CONTENT
+        self.assertLess(content.index("origin pkgs.superlogical.com"), content.index("release *"))
+        self.assertIn("Pin-Priority: 1001", content)
+        self.assertIn("Pin-Priority: -1", content)
 
     def test_refuses_a_key_with_the_wrong_fingerprint(self):
         with mock.patch.object(rex, "key_is_trusted", return_value=False), mock.patch.object(
