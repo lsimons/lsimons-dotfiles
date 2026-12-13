@@ -25,13 +25,15 @@ from helpers import sha256_hex
 USER_AGENT = "lsimons-dotfiles (+https://github.com/lsimons/lsimons-dotfiles)"
 
 
-def load_installer():
-    spec = importlib.util.spec_from_file_location(
-        "dotfiles_install_for_pins", REPO_ROOT / "script" / "install.py"
-    )
+def load_module(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def load_installer():
+    return load_module("dotfiles_install_for_pins", REPO_ROOT / "script" / "install.py")
 
 
 def powershell_string(text, name):
@@ -57,6 +59,13 @@ def pins():
         "Scoop install.ps1 (windows/bootstrap-phase1.ps1 $ScoopInstallerSha256)",
         f"https://raw.githubusercontent.com/ScoopInstaller/Install/{commit}/install.ps1",
         powershell_string(phase1, "ScoopInstallerSha256"),
+    )
+
+    fonts = load_module("dotfiles_fonts_for_pins", REPO_ROOT / "fonts" / "install.py")
+    yield (
+        "Lilex Nerd Font (fonts/install.py LILEX_NERD_FONT_SHA256)",
+        fonts.LILEX_NERD_FONT_URL,
+        fonts.LILEX_NERD_FONT_SHA256,
     )
 
     for repo in installer.APT_REPOS:

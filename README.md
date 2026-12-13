@@ -181,7 +181,7 @@ The installation script (`./script/install.py`) will:
 | `dock/` | Pins apps to the macOS Dock via dockutil (runs last). **macOS only** |
 | `gemini/` | Gemini CLI (mise npm tool; its self-update is turned off so mise does the upgrades) |
 | `fnox/` | fnox (1Password secret injection, via mise) |
-| `fonts/` | Fonts (Cascadia Code, Iosevka, JetBrains Mono, Lilex, Lilex Nerd Font). **Desktop only** |
+| `fonts/` | Fonts (Cascadia Code, Iosevka, JetBrains Mono, Lilex, Lilex Nerd Font). On Debian/Ubuntu, Lilex Nerd Font comes from the pinned Nerd Fonts release into `~/.local/share/fonts`; plain Lilex has no package there. **Desktop only** |
 | `gh/` | GitHub CLI + extensions (`gh stack`) |
 | `glab/` | GitLab CLI (`glab`) |
 | `go/` | Go (via mise) |
@@ -947,6 +947,7 @@ download host cannot change it unnoticed
 | Oh My Zsh, powerlevel10k, Bash-it | git commit, checked out detached and verified | `oh-my-zsh/`, `bash-it/` |
 | Homebrew's `install.sh`, Scoop's `install.ps1` | git commit plus the file's SHA-256 | `script/install.py`, `windows/bootstrap-phase1.ps1` |
 | mise, GitHub CLI, 1Password and Tailscale apt keys, 1Password debsig key | key fingerprints, checked before anything is written | `script/install.py` `APT_REPOS` |
+| Lilex Nerd Font (Debian/Ubuntu) | Nerd Fonts release version plus the archive's SHA-256 | `fonts/install.py` |
 | Vivaldi apt key | key fingerprint, checked before anything is written (expires 2027-02-07; see the comment there) | `vivaldi/install.py` |
 | Claude Code (macOS, Linux) | release manifest signature, by the release key's fingerprint, then the binary's SHA-256 from it | `claude/install.py` |
 | Claude Code (Windows) | WinGet `Anthropic.ClaudeCode` (hash in the winget-pkgs manifest) | `windows/bootstrap-phase1.ps1` |
