@@ -284,8 +284,9 @@ def main():
         return 0 if teardown() else 1
 
     if not IS_ARCH:
-        error("wayvnc hosting is only set up for Arch here")
-        return 1
+        # Ubuntu Desktop (GNOME) has built-in Remote Desktop instead.
+        info("wayvnc hosting is only set up for Arch (Hyprland); skipping")
+        return 0
 
     info("Installing the wayvnc remote-desktop host...")
     if not install_wayvnc():
