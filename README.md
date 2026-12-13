@@ -324,13 +324,20 @@ request, and a version it picks for a prefix still has to pass the 7-day
 the lockfile still installs (and is then added). The file is per machine
 and not in this repository.
 
-The `mise` topic also sets `settings.disable_tools` in
-`~/.config/mise/config.toml` to `["npm:freebuff"]`. Omarchy's
-`/etc/mise/conf.d/omarchy-tools.toml` declares freebuff, and its
-releases since 0.0.99 come from a private repository and so carry no npm
-provenance. aube's trust policy rejects that as a downgrade, so installing
-or upgrading it fails. `mise lock` ignores `disable_tools` and still tries
-to lock it. The topic owns the whole `disable_tools` list.
+On Omarchy, the `mise` topic's `~/.config/mise/miserc.toml` sets
+`ignored_config_paths` so mise skips two of Omarchy's system config
+files. That setting only works there (or as `MISE_IGNORED_CONFIG_PATHS`):
+under `[settings]` in `config.toml` mise reads it too late to matter.
+`/etc/mise/conf.d/omarchy-tools.toml` declares about 30 agent CLIs and
+dev tools at `latest`, most auto-updating every 4 hours and each
+with `minimum_release_age = "0s"`, which bypasses the 7-day window. Its
+system tools also make `mise lock --global` try to write the root-owned
+`/etc/mise/mise.lock`. `/etc/mise/conf.d/omarchy-agent-accounts.toml`
+routes claude, codex and grok through Omarchy's agent account switching.
+The agent CLIs come from this repository's topics instead.
+`/etc/mise/conf.d/omarchy.toml` still loads. The files themselves are
+left alone: `omarchy-settings` owns them, and an upgrade would restore
+them.
 
 Globals installed by hand get the same 7-day window: the `node` topic
 sets npm's `min-release-age=7` (days, in `~/.npmrc`) and pnpm's

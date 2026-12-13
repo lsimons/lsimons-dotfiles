@@ -69,7 +69,7 @@ class MiseInstallerTests(unittest.TestCase):
         ), mock.patch.object(
             mise_installer, "ensure_minimum_release_age", return_value=True
         ), mock.patch.object(
-            mise_installer, "ensure_disabled_tools", return_value=True
+            mise_installer, "install_symlinks", return_value=True
         ), mock.patch.object(
             mise_installer, "install_gui_path_hook", return_value=False
         ):

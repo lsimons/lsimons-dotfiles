@@ -25,6 +25,7 @@ from helpers import (
     ensure_package,
     error,
     info,
+    install_symlinks,
     is_dry_run,
     parse_dry_run,
     run_cmd,
@@ -35,15 +36,6 @@ from helpers import (
 )
 
 MINIMUM_RELEASE_AGE = '7d'
-
-# Tools that a system config (Omarchy's /etc/mise/conf.d/omarchy-tools.toml)
-# declares but that this machine should never install or lock.
-# npm:freebuff: built from a private repo since 0.0.99, so its releases have
-# no npm provenance and aube's trust policy rejects them as a downgrade from
-# the early, attested releases, so installing or upgrading it fails. Not used.
-# `mise lock` (mise 2026.11.14) ignores disable_tools, so this does not stop
-# `mise lock --global` from trying to lock it.
-DISABLED_TOOLS = ['npm:freebuff']
 
 # systemd reads every *.conf here when it builds the user session
 # environment, before any graphical service starts.
@@ -176,16 +168,6 @@ def ensure_minimum_release_age():
     )
 
 
-def ensure_disabled_tools():
-    """Ensure ~/.config/mise/config.toml sets settings.disable_tools.
-
-    This owns the whole `disable_tools` list: an entry added by hand is
-    replaced by DISABLED_TOOLS on the next install.
-    """
-    config_path = XDG_CONFIG_HOME / 'mise' / 'config.toml'
-    return set_toml_value(config_path, 'settings', 'disable_tools', DISABLED_TOOLS)
-
-
 def main():
     parse_dry_run()
     info("Installing mise...")
@@ -196,8 +178,7 @@ def main():
     if not ensure_minimum_release_age():
         error("Failed to configure mise minimum release age")
         return 1
-    if not ensure_disabled_tools():
-        error("Failed to configure mise disabled tools")
+    if not install_symlinks(DOTFILES_ROOT / 'mise'):
         return 1
     if not install_gui_path_hook():
         return 1

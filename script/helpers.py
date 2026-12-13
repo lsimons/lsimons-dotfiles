@@ -1296,9 +1296,7 @@ def touch_file(path, mode=None):
 
 
 def _toml_literal(value):
-    """Serialise a Python scalar, or a list of scalars, to its TOML literal form."""
-    if isinstance(value, list):
-        return "[" + ", ".join(_toml_literal(item) for item in value) + "]"
+    """Serialise a Python scalar to its TOML literal form."""
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, (int, float)):
