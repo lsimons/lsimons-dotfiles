@@ -136,6 +136,16 @@ cd ~\git\lsimons-dotfiles\windows
 Tools that are not yet available for Windows/ARM64 via mise will warn and be skipped.
 On x64 they all install.
 
+Phase 3 also installs the `toolbelt/` topic's mise tools (ast-grep,
+shellcheck, shfmt, hyperfine, typst, cloudflared, age) and the `glab/` and
+`quarto/` topics' tools. The rest of the toolbelt comes from
+`scoopfile.json`: ripgrep, fd, bat, yq, tokei, and pandoc. pandoc comes from
+Scoop because mise's pandoc on ARM64 installs only `pandoc.wasm`, with no
+`pandoc.exe`, and still reports success. socat has no Windows build. On
+ARM64, shellcheck, shfmt, age, cloudflared and Quarto have only x64 builds,
+which run under emulation. `tests/test_windows_bootstrap.py` fails when a
+toolbelt tool is missing from both lists.
+
 uv comes from mise's github backend (`github:astral-sh/uv`), not the
 registry's aqua backend. The aqua registry entry sets
 `windows_arm_emulation`, so on ARM64 it installs uv's x86_64 build, which

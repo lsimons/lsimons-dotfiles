@@ -75,7 +75,24 @@ $tools = @(
   # astral-sh/uv (including GitHub's own release attestation), and only
   # requires one at all because of attestations_since. Every release from
   # 0.11.10 on carries one.
-  'github:astral-sh/uv[attestations_since=0.11.10]@latest'
+  'github:astral-sh/uv[attestations_since=0.11.10]@latest',
+  # The toolbelt/ topic's mise tools. ripgrep, fd, bat and yq come from
+  # scoopfile.json instead, and so do pandoc (mise's pandoc on Windows
+  # ARM64 installs only pandoc.wasm, with no pandoc.exe, and reports
+  # success) and tokei (as on Linux, its releases have no binaries to
+  # download). socat has no Windows build. On ARM64, shellcheck, shfmt, age
+  # and cloudflared install their x64 builds, which run under emulation.
+  'ast-grep@latest',
+  'shellcheck@latest',
+  'shfmt@latest',
+  'hyperfine@latest',
+  'typst@latest',
+  'cloudflared@latest',
+  'age@latest',
+  # The glab/ and quarto/ topics, with the same specs they use on Debian.
+  # Quarto has no ARM64 Windows build; its x64 build runs under emulation.
+  'glab@latest',
+  'github:quarto-dev/quarto-cli@latest'
   # terraform: aqua backend resolves non-existent ARM64 version (404)
   # awscli:    aqua backend explicitly unsupported on windows/arm64
   # azure-cli: requires Visual C++ build tools, fails on ARM64
