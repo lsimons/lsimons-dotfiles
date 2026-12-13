@@ -199,6 +199,58 @@ class EnsurePackageTests(unittest.TestCase):
         pacman.assert_not_called()
         mise.assert_not_called()
 
+    def test_debian_uses_a_snap_where_there_is_no_apt_package(self):
+        with _on_debian(), mock.patch.object(
+            helpers, "command_exists", return_value=False
+        ), mock.patch.object(
+            helpers, "snap_is_installed", return_value=False
+        ), mock.patch.object(
+            helpers, "snap_install", return_value=True
+        ) as snap, mock.patch.object(helpers, "apt_install") as apt:
+            self.assertTrue(
+                helpers.ensure_package("Zed", pacman="zed", snap="zed", snap_classic=True)
+            )
+        snap.assert_called_once_with("zed", classic=True)
+        apt.assert_not_called()
+
+    def test_an_apt_package_beats_a_snap(self):
+        with _on_debian(), mock.patch.object(
+            helpers, "command_exists", return_value=False
+        ), mock.patch.object(
+            helpers, "apt_is_installed", return_value=False
+        ), mock.patch.object(
+            helpers, "apt_install", return_value=True
+        ) as apt, mock.patch.object(helpers, "snap_install") as snap:
+            self.assertTrue(helpers.ensure_package("thing", apt="thing", snap="thing"))
+        apt.assert_called_once_with("thing")
+        snap.assert_not_called()
+
+    def test_an_installed_snap_is_left_alone(self):
+        with _on_debian(), mock.patch.object(
+            helpers, "command_exists", return_value=False
+        ), mock.patch.object(
+            helpers, "snap_is_installed", return_value=True
+        ), mock.patch.object(helpers, "snap_install") as snap:
+            self.assertTrue(helpers.ensure_package("Zed", snap="zed"))
+        snap.assert_not_called()
+
+    def test_snaps_are_not_used_on_arch(self):
+        with _on_arch(), mock.patch.object(
+            helpers, "command_exists", return_value=False
+        ), mock.patch.object(helpers, "snap_install") as snap:
+            self.assertTrue(helpers.ensure_package("Zed", snap="zed", optional=True))
+        snap.assert_not_called()
+
+    def test_snap_install_passes_classic_and_needs_snapd(self):
+        with mock.patch.object(helpers, "command_exists", return_value=True), \
+                mock.patch.object(helpers.subprocess, "run") as run:
+            self.assertTrue(helpers.snap_install("zed", classic=True))
+        run.assert_called_once_with(["sudo", "snap", "install", "zed", "--classic"], check=True)
+        with mock.patch.object(helpers, "command_exists", return_value=False), \
+                mock.patch.object(helpers.subprocess, "run") as run:
+            self.assertFalse(helpers.snap_install("zed"))
+        run.assert_not_called()
+
     def test_mise_is_the_fallback_where_no_native_package_is_named(self):
         with _on_debian(), mock.patch.object(
             helpers, "command_exists", return_value=True
@@ -357,6 +409,38 @@ class AptRepositoryBootstrapTests(unittest.TestCase):
             fetch.assert_called_once()
             self.assertFalse(installer.ensure_apt_repo(repo, "amd64"))
             fetch.assert_called_once()
+
+    def test_per_release_repos_get_the_distro_and_codename(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
+            installer, "fetch_url", return_value=b"binary-key"
+        ) as fetch, mock.patch.object(
+            installer, "sudo_write", side_effect=self._write
+        ), mock.patch.object(helpers, "openpgp_fingerprints", return_value=["A" * 40]):
+            repo = self._repo(Path(tmp))
+            repo['key_url'] = 'https://example.invalid/{distro}/{codename}.gpg'
+            repo['source'] = 'deb [signed-by={keyring}] https://example.invalid/{distro} {codename} main'
+            release = {'distro': 'ubuntu', 'codename': 'resolute'}
+            self.assertTrue(installer.ensure_apt_repo(repo, "amd64", release))
+            fetch.assert_called_once_with('https://example.invalid/ubuntu/resolute.gpg')
+            self.assertEqual(
+                repo['list'].read_text(),
+                f"deb [signed-by={repo['keyring']}] https://example.invalid/ubuntu resolute main\n",
+            )
+
+    def test_apt_release_prefers_the_ubuntu_base_of_a_derivative(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os_release = Path(tmp) / "os-release"
+            os_release.write_text('ID=debian\nVERSION_CODENAME=trixie\n')
+            self.assertEqual(
+                installer.apt_release(os_release), {'distro': 'debian', 'codename': 'trixie'}
+            )
+            os_release.write_text('ID=linuxmint\nVERSION_CODENAME=zena\nUBUNTU_CODENAME="noble"\n')
+            self.assertEqual(
+                installer.apt_release(os_release), {'distro': 'ubuntu', 'codename': 'noble'}
+            )
+            self.assertEqual(
+                installer.apt_release(Path(tmp) / "missing"), {'distro': '', 'codename': ''}
+            )
 
     def test_a_changed_source_line_is_rewritten_without_refetching_the_key(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
