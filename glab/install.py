@@ -13,7 +13,7 @@ def main():
     info("Installing GitLab CLI...")
 
     if not ensure_package(
-        'GitLab CLI', brew='glab', pacman='glab', mise='glab', command='glab'
+        'GitLab CLI', brew='glab', mise='glab', command='glab'
     ):
         return 1
     return 0

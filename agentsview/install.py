@@ -8,7 +8,6 @@ http://127.0.0.1:8080.
 
 - macOS: the Homebrew cask, which ships the desktop app and links the
   `agentsview` CLI.
-- Arch: the AUR's agentsview-bin (CLI, x86_64 and aarch64).
 - Debian/Ubuntu (incl. WSL): no native package; mise's github backend
   installs the linux amd64/arm64 CLI tarball from upstream's releases.
 
@@ -33,7 +32,6 @@ def main():
         "AgentsView",
         brew="agentsview",
         cask=True,
-        aur="agentsview-bin",
         mise=MISE_TOOL,
         command="agentsview",
         macos_app="AgentsView",

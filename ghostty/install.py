@@ -12,17 +12,14 @@ def main():
     parse_dry_run()
     info("Installing Ghostty...")
 
-    # Optional on Linux: Arch ships ghostty in extra for x86_64 only, and
-    # building ghostty-git from source is not something an idempotent
-    # dotfiles run should do unattended. The config symlinks below are
-    # installed either way so Ghostty is themed if it does turn up. Ubuntu carries
-    # ghostty in universe from 26.04 on; older releases have no package.
+    # Optional on Linux: Ubuntu carries ghostty in universe from 26.04 on;
+    # older releases have no package. The config symlinks below are
+    # installed either way so Ghostty is themed if it does turn up.
     if not ensure_package(
         'Ghostty',
         brew='ghostty',
         cask=True,
         macos_app='Ghostty',
-        pacman='ghostty',
         apt='ghostty',
         command='ghostty',
         optional=True,

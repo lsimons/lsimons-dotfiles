@@ -1,3 +1,3 @@
-# The Rex server runs on Arch and Debian/Ubuntu (see install.py); the macOS GUI is not
+# The Rex server runs on Debian/Ubuntu desktops (see install.py); the macOS GUI is not
 # set up yet.
 linux-desktop

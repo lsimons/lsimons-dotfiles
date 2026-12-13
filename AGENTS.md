@@ -2,7 +2,7 @@
 
 > This file (`AGENTS.md`) is the canonical agent configuration. `CLAUDE.md` is a symlink to this file.
 
-Personal dotfiles repository for macOS, Arch-based Linux and Ubuntu (including WSL2). Topic-based structure inspired by [holman/dotfiles](https://github.com/holman/dotfiles).
+Personal dotfiles repository for macOS, Ubuntu (including WSL2) and Windows. Topic-based structure inspired by [holman/dotfiles](https://github.com/holman/dotfiles).
 
 ## Quick Reference
 
@@ -73,21 +73,19 @@ docs.
 
 ## Platforms
 
-macOS, Arch-based Linux and Debian-based Linux (Ubuntu, also
-under WSL2). **Do not branch on the platform inside a topic installer.**
+macOS and Debian-based Linux (Ubuntu, also under WSL2) run
+`script/install.py`; native Windows has its own PowerShell bootstrap in
+`windows/`. **Do not branch on the platform inside a topic installer.**
 Use `ensure_package()` from `script/helpers.py`, which takes a package
 name per platform:
 
 ```python
-ensure_package("GitHub CLI", brew="gh", pacman="github-cli", apt="gh", command="gh")
-ensure_package("topgrade", brew="topgrade", aur="topgrade", mise="topgrade", command="topgrade")
+ensure_package("GitHub CLI", brew="gh", apt="gh", command="gh")
+ensure_package("topgrade", brew="topgrade", mise="topgrade", command="topgrade")
 ```
 
 - `command=` / `macos_app=` are presence probes, checked before any
   package manager runs.
-- `aur=` goes through yay; `pacman=` prefers a configured repo and falls
-  back to yay. A configured binary repo lets a nominally AUR package
-  resolve without a build.
 - `apt=` is for what Debian/Ubuntu package well: git, zsh, tmux, jq,
   docker, ansible, fonts. Ubuntu's archive has no mise or 1Password CLI
   and a stale gh, so those three come from the vendors' apt repositories,
@@ -101,7 +99,7 @@ ensure_package("topgrade", brew="topgrade", aur="topgrade", mise="topgrade", com
   failed" to warnings. Use it for software with no aarch64 Linux build
   (Ghostty, Zed, Vivaldi, Quarto), not to paper over a real failure.
 
-`IS_MACOS` / `IS_LINUX` / `IS_ARCH` / `IS_DEBIAN` / `IS_WSL` exist for
+`IS_MACOS` / `IS_LINUX` / `IS_DEBIAN` / `IS_WSL` exist for
 work that is genuinely platform-shaped rather than a renamed package —
 LaunchAgents vs. systemd units, the 1Password agent socket, the Dock. A
 topic that belongs on one platform entirely gets a `platforms.txt`
@@ -127,7 +125,7 @@ file's destination differs per platform.
 - Idempotent
 - Non-interactive
 - Use `ensure_package()` for packages that aren't language runtimes
-  (Homebrew on macOS, pacman/yay on Arch, apt or mise on Debian/Ubuntu)
+  (Homebrew on macOS, apt or mise on Debian/Ubuntu)
 - Use `mise use -g <tool>@<version>` for language runtimes and for tools
   that benefit from per-project version pinning (node, python, rust, go,
   ruby, jdk, fnox, etc.)

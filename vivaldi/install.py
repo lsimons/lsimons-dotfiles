@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Installation script for Vivaldi Browser.
 
-macOS: the Homebrew cask. Arch: the `vivaldi` package.
+macOS: the Homebrew cask.
 
 Debian/Ubuntu: `vivaldi-stable` from Vivaldi's own apt repository. The
 package manages that repository itself: its postinst (and a daily cron
@@ -130,15 +130,12 @@ def main():
     if IS_DEBIAN and not configure_apt_repo():
         return 1
 
-    # Optional on Arch: Vivaldi ships x86_64 binaries only there, so the
-    # AUR package has nothing to install from on aarch64. A missing
-    # browser should not fail the whole run.
+    # Optional: a missing browser should not fail the whole run.
     if not ensure_package(
         'Vivaldi Browser',
         brew='vivaldi',
         cask=True,
         macos_app='Vivaldi',
-        pacman='vivaldi',
         apt='vivaldi-stable',
         command='vivaldi',
         optional=True,

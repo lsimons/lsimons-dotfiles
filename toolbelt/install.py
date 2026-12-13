@@ -79,9 +79,9 @@ def main():
             error(f"Failed to install {command} via 'mise use -g {spec}'")
             failed.append(command)
 
-    if not ensure_package('socat', brew='socat', pacman='socat', apt='socat', command='socat'):
+    if not ensure_package('socat', brew='socat', apt='socat', command='socat'):
         failed.append('socat')
-    if not ensure_package('tokei', brew='tokei', pacman='tokei', apt='tokei', command='tokei'):
+    if not ensure_package('tokei', brew='tokei', apt='tokei', command='tokei'):
         failed.append('tokei')
 
     if failed:

@@ -83,7 +83,8 @@ class SshAgentUnitTests(unittest.TestCase):
 
     def test_publishes_the_packaged_units_socket_name(self):
         # Ubuntu's ssh-agent.socket listens on %t/openssh_agent, not on
-        # the Arch name; the drop-in must point where the unit listens.
+        # our own service's name; the drop-in must point where the unit
+        # listens.
         with tempfile.TemporaryDirectory() as tmp:
             _, env_d, _ = self.run_with(tmp, packaged=True, listen="ListenStream=%t/openssh_agent")
             self.assertIn("SSH_AUTH_SOCK=${XDG_RUNTIME_DIR}/openssh_agent", env_d.read_text())
@@ -279,8 +280,8 @@ class GitCredentialHelperTests(unittest.TestCase):
     """gh and glab each answer only for their own hosts; GCM is scoped to
     Azure DevOps and, on Linux, must name a credential store or every
     call fails. The expensive mistake is a config that silently has no
-    working helper for a host, which is what happened on Arch when GCM
-    was the default without a store."""
+    working helper for a host, which is what happens when GCM is the
+    default without a store."""
 
     MACHINE: ClassVar[dict] = {
         "git": {

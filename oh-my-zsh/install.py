@@ -62,7 +62,6 @@ def powerlevel10k_theme_paths():
                 Path(prefix.stdout.strip()) / 'share/powerlevel10k/powerlevel10k.zsh-theme'
             )
     candidates += [
-        Path('/usr/share/zsh-theme-powerlevel10k/powerlevel10k.zsh-theme'),
         Path('/usr/local/share/powerlevel10k/powerlevel10k.zsh-theme'),
         P10K_SOURCE_DIR / 'powerlevel10k.zsh-theme',
     ]
@@ -72,15 +71,13 @@ def powerlevel10k_theme_paths():
 def install_powerlevel10k():
     info("Installing powerlevel10k...")
 
-    # Homebrew and the AUR package the theme (Arch names the package after
-    # what it is rather than after the theme); Debian/Ubuntu do not, so
-    # there it is cloned from upstream instead, which is also romkatv's
+    # Homebrew packages the theme; Debian/Ubuntu do not, so there it is
+    # cloned from upstream instead, which is also romkatv's
     # own recommended install. oh-my-zsh/rc.zsh knows every one
     # of these locations.
     if not ensure_package(
         'powerlevel10k',
         brew='powerlevel10k',
-        aur='zsh-theme-powerlevel10k',
         optional=True,
     ):
         return False

@@ -327,14 +327,11 @@ def main():
     else:
         install_1password_ssh_agent_config()
 
-        # On Arch both of these are AUR packages; ensure_package takes a
-        # prebuilt repo copy when one is configured, else builds with yay.
         if not ensure_package(
             "1Password app",
             brew="1password",
             cask=True,
             macos_app="1Password",
-            pacman="1password",
             apt="1password",
         ):
             return 1
@@ -343,7 +340,6 @@ def main():
         "1Password CLI",
         brew="1password-cli",
         cask=True,
-        pacman="1password-cli",
         apt="1password-cli",
         command="op",
     ):

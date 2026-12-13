@@ -22,13 +22,12 @@ from helpers import (
 
 
 def install_opencode():
-    """Install OpenCode (anomalyco's fork) from brew or the AUR."""
+    """Install OpenCode (anomalyco's fork) from brew or mise."""
     info("Installing OpenCode...")
 
     if not ensure_package(
         "OpenCode",
         brew="anomalyco/tap/opencode",
-        aur="opencode-bin",
         mise="opencode",
         command="opencode",
     ):

@@ -43,7 +43,7 @@ from helpers import (
 # platform, which puts it behind mise's 7-day minimum_release_age like the
 # other CLI tools. It used to come from the third-party raine/claude-history
 # Homebrew tap, marked trusted, which makes the tap's Ruby code part of every
-# `brew` run, and on Arch from an AUR package that only shares the name.
+# `brew` run.
 CLAUDE_HISTORY_MISE = "github:raine/claude-history"
 
 # Claude Code's native install, done here rather than by piping
@@ -376,7 +376,7 @@ def main():
 
     info("Installing/updating Claude Code...")
     # gpg checks the release manifest's signature; macOS does not ship it.
-    if not ensure_package("GnuPG", brew="gnupg", pacman="gnupg", apt="gnupg", command="gpg"):
+    if not ensure_package("GnuPG", brew="gnupg", apt="gnupg", command="gpg"):
         return 1
     if not install_claude_code():
         error("Failed to install Claude Code")

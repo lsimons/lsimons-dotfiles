@@ -42,7 +42,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'script'))
 from helpers import (
-    IS_ARCH,
     IS_DEBIAN,
     IS_MACOS,
     SSH_CONFIG_DIR,
@@ -92,9 +91,9 @@ EXPECTED_SETTINGS = {
     "permitrootlogin": "no",
 }
 
-# Arch calls the unit sshd, Debian and Ubuntu call it ssh. Ubuntu 22.10+
-# also has ssh.socket, which listens on 22 by itself.
-UNIT = "sshd" if IS_ARCH else "ssh"
+# Debian and Ubuntu call the unit ssh. Ubuntu 22.10+ also has ssh.socket,
+# which listens on 22 by itself.
+UNIT = "ssh"
 SOCKET_UNIT = "ssh.socket"
 
 UFW_COMMENT = "ssh"
@@ -214,7 +213,7 @@ def has_managed_block():
 
 
 def install_server():
-    return ensure_package("OpenSSH server", pacman="openssh", apt="openssh-server", command="sshd")
+    return ensure_package("OpenSSH server", apt="openssh-server", command="sshd")
 
 
 def write_hardening(key_count):
@@ -320,7 +319,7 @@ def stop_server():
     processes alone. Returns True when nothing is left listening.
     """
     ok = True
-    for unit in ([SOCKET_UNIT] if IS_DEBIAN else []) + [UNIT]:
+    for unit in (SOCKET_UNIT, UNIT):
         if unit_on(unit) and not systemctl_disable(unit):
             ok = False
     return ok
@@ -428,8 +427,8 @@ def main():
     if IS_MACOS:
         return configure_macos(authorized, known)
 
-    if not (IS_ARCH or IS_DEBIAN):
-        error("The SSH server is only set up for Arch and Debian/Ubuntu here")
+    if not IS_DEBIAN:
+        error("The SSH server is only set up for Debian/Ubuntu here")
         return 1
 
     return configure_linux(remote, authorized, known)

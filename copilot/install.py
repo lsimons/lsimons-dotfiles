@@ -23,7 +23,6 @@ def install_copilot_cli():
     if not ensure_package(
         "copilot-cli",
         brew="copilot-cli",
-        pacman="github-copilot-cli",
         mise="copilot",
         command="copilot",
     ):

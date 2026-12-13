@@ -50,7 +50,6 @@ else:
 EDITOR_CANDIDATES = [
     ("micro", "micro"),
     ("zed", "zed --wait"),
-    ("zeditor", "zeditor --wait"),
     ("nvim", "nvim"),
     ("vim", "vim"),
 ]
@@ -67,7 +66,7 @@ EDITOR_FALLBACK = "vim"
 #
 # Git Credential Manager is kept only for Azure DevOps, which does Entra
 # ID OAuth that neither CLI can do. It is scoped to dev.azure.com and
-# only written when the binary is installed (Homebrew cask, AUR, and on
+# only written when the binary is installed (Homebrew cask, and on
 # Debian/Ubuntu upstream's release tarball through mise). On Linux GCM also needs a credential
 # store named explicitly or it fails every call with "No credential
 # store has been selected"; the freedesktop Secret Service is the one
@@ -315,11 +314,11 @@ def main():
 
     migrate_legacy_files()
 
-    if not ensure_package("Git", brew="git", pacman="git", apt="git"):
+    if not ensure_package("Git", brew="git", apt="git"):
         return 1
 
-    # Optional: only Azure DevOps needs git-credential-manager (the AUR
-    # build pulls in the whole .NET runtime). Debian/Ubuntu have no
+    # Optional: only Azure DevOps needs git-credential-manager.
+    # Debian/Ubuntu have no
     # package, so mise installs upstream's self-contained release
     # tarball there. generate_config() below writes the Azure
     # helper only when GCM is present, which is why the config is written
@@ -328,7 +327,6 @@ def main():
         "Git Credential Manager",
         brew="git-credential-manager",
         cask=True,
-        aur="git-credential-manager",
         mise="github:git-ecosystem/git-credential-manager",
         command="git-credential-manager",
         optional=True,
@@ -341,14 +339,13 @@ def main():
     if not ensure_package(
         "git-filter-repo",
         brew="git-filter-repo",
-        pacman="git-filter-repo",
         apt="git-filter-repo",
         command="git-filter-repo",
     ):
         return 1
 
     lfs_already_installed = command_exists("git-lfs")
-    if not ensure_package("git-lfs", brew="git-lfs", pacman="git-lfs", apt="git-lfs"):
+    if not ensure_package("git-lfs", brew="git-lfs", apt="git-lfs"):
         return 1
 
     # config.template already hardcodes the filter.lfs.* config this sets, so

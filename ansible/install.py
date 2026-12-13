@@ -7,13 +7,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "script"))
 from helpers import ensure_package, error, info, parse_dry_run, success
 
-# (label, brew formula, pacman package, apt package) — the names happen to
-# match on every platform, but keep them explicit so a divergence is a
-# data change.
+# (label, brew formula, apt package) — the names happen to match on every
+# platform, but keep them explicit so a divergence is a data change.
 PACKAGES = [
-    ("ansible", "ansible", "ansible", "ansible"),
-    ("ansible-lint", "ansible-lint", "ansible-lint", "ansible-lint"),
-    ("yamllint", "yamllint", "yamllint", "yamllint"),
+    ("ansible", "ansible", "ansible"),
+    ("ansible-lint", "ansible-lint", "ansible-lint"),
+    ("yamllint", "yamllint", "yamllint"),
 ]
 
 
@@ -23,8 +22,8 @@ def main():
 
     failed = [
         label
-        for label, brew, pacman, apt in PACKAGES
-        if not ensure_package(label, brew=brew, pacman=pacman, apt=apt)
+        for label, brew, apt in PACKAGES
+        if not ensure_package(label, brew=brew, apt=apt)
     ]
 
     if failed:

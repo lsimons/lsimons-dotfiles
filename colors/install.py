@@ -13,7 +13,7 @@ def main():
     info("Installing color tooling...")
 
     if not ensure_package(
-        'pastel', brew='pastel', pacman='pastel', mise='pastel', command='pastel'
+        'pastel', brew='pastel', mise='pastel', command='pastel'
     ):
         return 1
     return 0

@@ -12,10 +12,8 @@ def main():
     parse_dry_run()
     info("Installing herdr...")
 
-    # On Arch, ensure_package takes a repo copy when one is configured,
-    # else builds the AUR package with yay.
     if not ensure_package(
-        'herdr', brew='herdr', pacman='herdr', mise='herdr', command='herdr'
+        'herdr', brew='herdr', mise='herdr', command='herdr'
     ):
         return 1
 

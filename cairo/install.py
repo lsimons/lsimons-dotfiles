@@ -13,13 +13,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "script"))
 from helpers import ensure_package, error, info, parse_dry_run, success
 
-# (label, brew formula, pacman package, apt package). Debian splits the
-# headers into -dev packages; Homebrew and Arch ship them with the library
-# (and the Python headers with Python itself).
+# (label, brew formula, apt package). Debian splits the headers into -dev
+# packages; Homebrew ships them with the library (and the Python headers
+# with Python itself).
 PACKAGES = [
-    ("cairo", "cairo", "cairo", "libcairo2-dev"),
-    ("pkg-config", "pkgconf", "pkgconf", "pkg-config"),
-    ("Python headers", "python@3", "python", "python3-dev"),
+    ("cairo", "cairo", "libcairo2-dev"),
+    ("pkg-config", "pkgconf", "pkg-config"),
+    ("Python headers", "python@3", "python3-dev"),
 ]
 
 
@@ -29,8 +29,8 @@ def main():
 
     failed = [
         label
-        for label, brew, pacman, apt in PACKAGES
-        if not ensure_package(label, brew=brew, pacman=pacman, apt=apt)
+        for label, brew, apt in PACKAGES
+        if not ensure_package(label, brew=brew, apt=apt)
     ]
 
     if failed:

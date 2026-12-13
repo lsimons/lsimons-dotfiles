@@ -31,22 +31,24 @@ def load_module(name, path):
 installer = load_module("dotfiles_platform_installer", REPO_ROOT / "script" / "install.py")
 
 
-def _on(macos=False, arch=False, debian=False):
+def _on(macos=False, debian=False):
     """Force the platform flags helpers.ensure_package dispatches on."""
     stack = contextlib.ExitStack()
     stack.enter_context(mock.patch.object(helpers, "IS_MACOS", macos))
-    stack.enter_context(mock.patch.object(helpers, "IS_LINUX", arch or debian))
-    stack.enter_context(mock.patch.object(helpers, "IS_ARCH", arch))
+    stack.enter_context(mock.patch.object(helpers, "IS_LINUX", debian))
     stack.enter_context(mock.patch.object(helpers, "IS_DEBIAN", debian))
     return stack
 
 
-def _on_arch():
-    return _on(arch=True)
-
-
 def _on_debian():
     return _on(debian=True)
+
+
+def _on_other_linux():
+    """A Linux that is not a Debian derivative: no package manager to use."""
+    stack = _on()
+    stack.enter_context(mock.patch.object(helpers, "IS_LINUX", True))
+    return stack
 
 
 class DistroDetectionTests(unittest.TestCase):
@@ -56,15 +58,9 @@ class DistroDetectionTests(unittest.TestCase):
             path.write_text(text)
             return helpers._linux_distro_ids(path)
 
-    def test_id_like_marks_arch_derivatives_as_arch(self):
-        """Arch Linux ARM's ID is archarm, not arch."""
-        ids = self._ids('NAME="Arch Linux ARM"\nID=archarm\nID_LIKE=arch\n')
-        self.assertIn("arch", ids)
-        self.assertIn("archarm", ids)
-
     def test_quoted_and_multi_valued_id_like_is_split(self):
-        ids = self._ids('ID=endeavouros\nID_LIKE="arch archarm"\n')
-        self.assertEqual(ids, {"endeavouros", "arch", "archarm"})
+        ids = self._ids('ID=pop\nID_LIKE="ubuntu debian"\n')
+        self.assertEqual(ids, {"pop", "ubuntu", "debian"})
 
     def test_missing_os_release_is_not_an_error(self):
         self.assertEqual(
@@ -74,7 +70,6 @@ class DistroDetectionTests(unittest.TestCase):
     def test_ubuntu_is_a_debian_derivative(self):
         ids = self._ids('ID=ubuntu\nID_LIKE=debian\nVERSION_CODENAME=noble\n')
         self.assertTrue({"debian", "ubuntu"} & ids)
-        self.assertNotIn("arch", ids)
 
 
 class WslDetectionTests(unittest.TestCase):
@@ -97,7 +92,7 @@ class WslDetectionTests(unittest.TestCase):
             self.assertTrue(helpers._running_in_wsl(proc))
 
     def test_plain_linux_is_not_wsl(self):
-        proc = self._proc_version("Linux version 6.12.1-arch1-1 (linux@archlinux)\n")
+        proc = self._proc_version("Linux version 6.8.0-48-generic (buildd@lcy02-amd64-010)\n")
         with mock.patch.dict(helpers.os.environ, {}, clear=True):
             self.assertFalse(helpers._running_in_wsl(proc))
 
@@ -110,74 +105,52 @@ class EnsurePackageTests(unittest.TestCase):
         with mock.patch.object(
             helpers, "command_exists", return_value=True
         ), mock.patch.object(helpers, "brew_install") as brew, mock.patch.object(
-            helpers, "pacman_install"
-        ) as pacman:
-            self.assertTrue(helpers.ensure_package("jq", brew="jq", pacman="jq", command="jq"))
+            helpers, "apt_install"
+        ) as apt:
+            self.assertTrue(helpers.ensure_package("jq", brew="jq", apt="jq", command="jq"))
         brew.assert_not_called()
-        pacman.assert_not_called()
+        apt.assert_not_called()
 
-    def test_macos_uses_brew_and_linux_uses_pacman(self):
-        for is_macos, installed_with in ((True, "brew"), (False, "pacman")):
-            with self.subTest(macos=is_macos), mock.patch.object(
-                helpers, "IS_MACOS", is_macos
-            ), mock.patch.object(helpers, "IS_LINUX", not is_macos), mock.patch.object(
-                helpers, "IS_ARCH", not is_macos
-            ), mock.patch.object(helpers, "IS_DEBIAN", False), mock.patch.object(
+    def test_macos_uses_brew_and_linux_uses_apt(self):
+        for is_macos, installed_with in ((True, "brew"), (False, "apt")):
+            with self.subTest(macos=is_macos), _on(
+                macos=is_macos, debian=not is_macos
+            ), mock.patch.object(
                 helpers, "brew_is_installed", return_value=False
             ), mock.patch.object(
-                helpers, "pacman_is_installed", return_value=False
-            ), mock.patch.object(
-                helpers, "pacman_repo_of", return_value="extra"
+                helpers, "apt_is_installed", return_value=False
             ), mock.patch.object(
                 helpers, "brew_install", return_value=True
             ) as brew, mock.patch.object(
-                helpers, "pacman_install", return_value=True
-            ) as pacman:
-                self.assertTrue(
-                    helpers.ensure_package("gh", brew="gh", pacman="github-cli")
-                )
+                helpers, "apt_install", return_value=True
+            ) as apt:
+                self.assertTrue(helpers.ensure_package("gh", brew="gh", apt="gh"))
                 if installed_with == "brew":
                     brew.assert_called_once_with("gh", cask=False)
-                    pacman.assert_not_called()
+                    apt.assert_not_called()
                 else:
-                    pacman.assert_called_once_with("extra/github-cli")
+                    apt.assert_called_once_with("gh")
                     brew.assert_not_called()
 
-    def test_aur_fallback_when_the_package_is_in_no_repo(self):
-        with mock.patch.object(helpers, "IS_MACOS", False), _on_arch(), mock.patch.object(
-            helpers, "pacman_is_installed", return_value=False
-        ), mock.patch.object(
-            helpers, "pacman_repo_of", return_value=None
-        ), mock.patch.object(
-            helpers, "pacman_install"
-        ) as pacman, mock.patch.object(
-            helpers, "aur_install", return_value=True
-        ) as aur:
-            self.assertTrue(helpers.ensure_package("topgrade", aur="topgrade"))
-        pacman.assert_not_called()
-        aur.assert_called_once_with("topgrade")
-
     def test_missing_package_name_for_this_platform_fails_loudly(self):
-        """A topic with no Arch package must not quietly report success."""
-        with mock.patch.object(helpers, "IS_MACOS", False), _on_arch(), mock.patch.object(helpers, "command_exists", return_value=False):
+        """A topic with no apt package must not quietly report success."""
+        with _on_debian(), mock.patch.object(helpers, "command_exists", return_value=False):
             self.assertFalse(helpers.ensure_package("dockutil", brew="dockutil"))
 
     def test_optional_downgrades_a_missing_package_to_a_warning(self):
-        with mock.patch.object(helpers, "IS_MACOS", False), _on_arch(), mock.patch.object(helpers, "command_exists", return_value=False):
+        with _on_debian(), mock.patch.object(helpers, "command_exists", return_value=False):
             self.assertTrue(
                 helpers.ensure_package("dockutil", brew="dockutil", optional=True)
             )
 
     def test_optional_also_absorbs_an_install_failure(self):
-        with mock.patch.object(helpers, "IS_MACOS", False), _on_arch(), mock.patch.object(
+        with _on_debian(), mock.patch.object(
             helpers, "command_exists", return_value=False
         ), mock.patch.object(
-            helpers, "pacman_is_installed", return_value=False
-        ), mock.patch.object(
-            helpers, "pacman_repo_of", return_value=None
-        ), mock.patch.object(helpers, "aur_install", return_value=False):
+            helpers, "apt_is_installed", return_value=False
+        ), mock.patch.object(helpers, "apt_install", return_value=False):
             self.assertTrue(
-                helpers.ensure_package("ghostty", pacman="ghostty", optional=True)
+                helpers.ensure_package("ghostty", apt="ghostty", optional=True)
             )
 
     def test_debian_uses_apt(self):
@@ -187,16 +160,11 @@ class EnsurePackageTests(unittest.TestCase):
             helpers, "apt_is_installed", return_value=False
         ), mock.patch.object(
             helpers, "apt_install", return_value=True
-        ) as apt, mock.patch.object(
-            helpers, "pacman_install"
-        ) as pacman, mock.patch.object(helpers, "mise_use") as mise:
+        ) as apt, mock.patch.object(helpers, "mise_use") as mise:
             self.assertTrue(
-                helpers.ensure_package(
-                    "GitHub CLI", brew="gh", pacman="github-cli", apt="gh", mise="gh"
-                )
+                helpers.ensure_package("GitHub CLI", brew="gh", apt="gh", mise="gh")
             )
         apt.assert_called_once_with("gh")
-        pacman.assert_not_called()
         mise.assert_not_called()
 
     def test_debian_uses_a_snap_where_there_is_no_apt_package(self):
@@ -208,7 +176,7 @@ class EnsurePackageTests(unittest.TestCase):
             helpers, "snap_install", return_value=True
         ) as snap, mock.patch.object(helpers, "apt_install") as apt:
             self.assertTrue(
-                helpers.ensure_package("Zed", pacman="zed", snap="zed", snap_classic=True)
+                helpers.ensure_package("Zed", brew="zed", snap="zed", snap_classic=True)
             )
         snap.assert_called_once_with("zed", classic=True)
         apt.assert_not_called()
@@ -234,8 +202,8 @@ class EnsurePackageTests(unittest.TestCase):
             self.assertTrue(helpers.ensure_package("Zed", snap="zed"))
         snap.assert_not_called()
 
-    def test_snaps_are_not_used_on_arch(self):
-        with _on_arch(), mock.patch.object(
+    def test_snaps_are_not_used_off_debian(self):
+        with _on_other_linux(), mock.patch.object(
             helpers, "command_exists", return_value=False
         ), mock.patch.object(helpers, "snap_install") as snap:
             self.assertTrue(helpers.ensure_package("Zed", snap="zed", optional=True))
@@ -260,23 +228,21 @@ class EnsurePackageTests(unittest.TestCase):
             # command_exists is True for the "mise" prerequisite probe, so
             # skip the tool's own probe by not passing command=.
             self.assertTrue(
-                helpers.ensure_package("herdr", brew="herdr", pacman="herdr", mise="herdr")
+                helpers.ensure_package("herdr", brew="herdr", mise="herdr")
             )
         mise.assert_called_once_with("herdr")
         apt.assert_not_called()
 
     def test_a_native_package_beats_the_mise_fallback(self):
-        with _on_arch(), mock.patch.object(
+        with _on_debian(), mock.patch.object(
             helpers, "command_exists", return_value=False
         ), mock.patch.object(
-            helpers, "pacman_is_installed", return_value=False
+            helpers, "apt_is_installed", return_value=False
         ), mock.patch.object(
-            helpers, "pacman_repo_of", return_value="extra"
-        ), mock.patch.object(
-            helpers, "pacman_install", return_value=True
-        ) as pacman, mock.patch.object(helpers, "mise_use") as mise:
-            self.assertTrue(helpers.ensure_package("uv", pacman="uv", mise="uv"))
-        pacman.assert_called_once_with("extra/uv")
+            helpers, "apt_install", return_value=True
+        ) as apt, mock.patch.object(helpers, "mise_use") as mise:
+            self.assertTrue(helpers.ensure_package("uv", apt="uv", mise="uv"))
+        apt.assert_called_once_with("uv")
         mise.assert_not_called()
 
     def test_mise_fallback_needs_mise_installed(self):
@@ -297,81 +263,11 @@ class EnsurePackageTests(unittest.TestCase):
     def test_dry_run_installs_nothing_and_reports_success(self):
         helpers.set_dry_run(True)
         self.addCleanup(helpers.set_dry_run, False)
-        with _on_arch(), mock.patch.object(helpers.subprocess, "run") as run:
+        with _on_debian(), mock.patch.object(helpers.subprocess, "run") as run:
             self.assertTrue(
-                helpers.ensure_package("jq", brew="jq", pacman="jq", command="jq")
+                helpers.ensure_package("jq", brew="jq", apt="jq", command="jq")
             )
         run.assert_not_called()
-
-
-class PacmanTargetQualificationTests(unittest.TestCase):
-    """Repo targets must be installed as ``<repo>/<package>``.
-
-    A repository can set `Usage` in pacman.conf to exclude `Install`
-    (`Usage = Sync`). Under that setting `pacman -Si 1password`
-    describes the package but `pacman -S 1password` fails with "target
-    not found" — only `pacman -S vendor/1password` works. Installing by
-    bare name made every package in such a repo look absent and fall
-    through to an AUR source build, or fail outright.
-    """
-
-    def setUp(self):
-        helpers.set_dry_run(False)
-
-    def _completed(self, returncode, stdout=""):
-        return subprocess.CompletedProcess([], returncode, stdout=stdout, stderr="")
-
-    def test_repo_is_read_from_pacman_si_output(self):
-        output = (
-            "Repository      : vendor\n"
-            "Name            : 1password\n"
-            "Version         : 8.12.34-35\n"
-        )
-        with mock.patch.object(
-            helpers.subprocess, "run", return_value=self._completed(0, output)
-        ):
-            self.assertEqual(helpers.pacman_repo_of("1password"), "vendor")
-
-    def test_unknown_package_has_no_repo(self):
-        with mock.patch.object(
-            helpers.subprocess, "run", return_value=self._completed(1)
-        ):
-            self.assertIsNone(helpers.pacman_repo_of("nope"))
-
-    def test_install_target_carries_the_repo_prefix(self):
-        with mock.patch.object(helpers, "IS_MACOS", False), _on_arch(), mock.patch.object(
-            helpers, "command_exists", return_value=False
-        ), mock.patch.object(
-            helpers, "pacman_is_installed", return_value=False
-        ), mock.patch.object(
-            helpers, "pacman_repo_of", return_value="vendor"
-        ), mock.patch.object(
-            helpers, "pacman_install", return_value=True
-        ) as pacman, mock.patch.object(helpers, "aur_install") as aur:
-            self.assertTrue(
-                helpers.ensure_package("1Password app", pacman="1password")
-            )
-        pacman.assert_called_once_with("vendor/1password")
-        aur.assert_not_called()
-
-    def test_an_aur_name_carried_by_a_repo_skips_the_source_build(self):
-        """A binary repo may prebuild an AUR package; prefer that."""
-        with mock.patch.object(helpers, "IS_MACOS", False), _on_arch(), mock.patch.object(
-            helpers, "command_exists", return_value=False
-        ), mock.patch.object(
-            helpers, "pacman_is_installed", return_value=False
-        ), mock.patch.object(
-            helpers,
-            "pacman_repo_of",
-            side_effect=lambda name: "chaotic-aur" if name == "mise-bin" else None,
-        ), mock.patch.object(
-            helpers, "pacman_install", return_value=True
-        ) as pacman, mock.patch.object(helpers, "aur_install") as aur:
-            self.assertTrue(
-                helpers.ensure_package("mise", pacman="mise", aur="mise-bin")
-            )
-        pacman.assert_called_once_with("chaotic-aur/mise-bin")
-        aur.assert_not_called()
 
 
 class AptRepositoryBootstrapTests(unittest.TestCase):
@@ -853,12 +749,6 @@ class GitEditorFallbackTests(unittest.TestCase):
         ):
             self.assertEqual(self.git_installer.resolve_editor(), "zed --wait")
 
-    def test_uses_the_linux_zed_binary_name(self):
-        with mock.patch.object(
-            self.git_installer, "command_exists", lambda cmd: cmd == "zeditor"
-        ):
-            self.assertEqual(self.git_installer.resolve_editor(), "zeditor --wait")
-
     def test_falls_back_to_a_terminal_editor(self):
         with mock.patch.object(
             self.git_installer, "command_exists", lambda cmd: cmd == "nvim"
@@ -896,7 +786,7 @@ class GitCredentialHelperTests(unittest.TestCase):
     """credential.helper must name a helper that can actually run.
 
     Git Credential Manager has no Debian/Ubuntu package (so none under
-    WSL either) and on Arch fails without a named store, so it is never
+    WSL either) and on Linux fails without a named store, so it is never
     the default: gh is, with glab and GCM scoped to their own hosts.
     Otherwise a non-interactive `git push` dies with "'credential-manager'
     is not a git command" or "No credential store has been selected".

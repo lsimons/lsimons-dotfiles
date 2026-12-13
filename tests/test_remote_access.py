@@ -1,15 +1,13 @@
-"""Tests for the opt-in remote-access topics (sshd, wayvnc, rex) and the
+"""Tests for the opt-in remote-access topics (sshd, rex) and the
 `remoteAccess` machine-config block that gates them.
 
 The costly mistakes here are all lock-outs or surprise exposure: turning
 off password login before a key is authorized, running the host topics
-on a machine that never asked for them, a typo in the machine config
-silently disabling the gate, wayvnc listening anywhere but the tailnet,
-and wayvnc's login lockout going missing. So that is what these cover.
+on a machine that never asked for them, and a typo in the machine config
+silently disabling the gate. So that is what these cover.
 """
 
 import importlib.util
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -31,7 +29,6 @@ def load_module(name, path):
 
 
 sshd = load_module("dotfiles_sshd", REPO_ROOT / "sshd" / "install.py")
-wayvnc = load_module("dotfiles_wayvnc", REPO_ROOT / "wayvnc" / "install.py")
 rex = load_module("dotfiles_rex", REPO_ROOT / "rex" / "install.py")
 
 KEY_A = "ssh-ed25519 AAAAexampleA a@example"
@@ -46,7 +43,6 @@ class RemoteAccessSchemaTests(unittest.TestCase):
                     "allowFrom": "192.168.2.0/24",
                     "rex": True,
                     "sshd": True,
-                    "wayvnc": True,
                 }
             },
             "machine.json",
@@ -82,18 +78,6 @@ class GateTests(unittest.TestCase):
         install.assert_not_called()
         stop.assert_not_called()
         remove.assert_not_called()
-
-    def test_wayvnc_skips_when_not_enabled(self):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
-            wayvnc, "parse_dry_run"
-        ), mock.patch.object(
-            wayvnc, "get_remote_access_config", return_value={"sshd": True}
-        ), mock.patch.object(wayvnc, "UNIT_PATH", Path(tmp) / "wayvnc.service"), mock.patch.object(
-            wayvnc, "install_wayvnc"
-        ) as install, mock.patch.object(wayvnc, "systemctl_disable") as disable:
-            self.assertEqual(wayvnc.main(), 0)
-        install.assert_not_called()
-        disable.assert_not_called()
 
 
 class RenderAuthorizedKeysTests(unittest.TestCase):
@@ -312,9 +296,9 @@ class LinuxSshdTests(unittest.TestCase):
             on = cmd[-1] == sshd.UNIT and cmd[1] == "is-active"
             return mock.Mock(returncode=0 if on else 3)
 
-        with mock.patch.object(sshd, "IS_DEBIAN", True), mock.patch.object(
-            sshd, "run_cmd", side_effect=systemctl
-        ), mock.patch.object(sshd, "systemctl_disable", return_value=True) as disable:
+        with mock.patch.object(sshd, "run_cmd", side_effect=systemctl), mock.patch.object(
+            sshd, "systemctl_disable", return_value=True
+        ) as disable:
             self.assertTrue(sshd.stop_server())
         disable.assert_called_once_with(sshd.UNIT)
 
@@ -446,8 +430,8 @@ ufw allow 22/tcp comment 'ssh'
 ufw allow from 192.0.2.0/24 to any port 22 proto tcp comment 'ssh'
 ufw allow from 198.51.100.0/25 to any port 22 proto tcp comment 'ssh'
 ufw allow from 203.0.113.7 to any port 22 proto tcp comment 'my own'
-ufw allow from 100.64.0.0/10 to any port 5900 proto tcp comment 'wayvnc'
-ufw allow in on tailscale0 from 100.64.0.0/10 to any port 5900 proto tcp comment 'wayvnc'
+ufw allow from 100.64.0.0/10 to any port 5900 proto tcp comment 'example'
+ufw allow in on tailscale0 from 100.64.0.0/10 to any port 5900 proto tcp comment 'example'
 ufw allow 80/tcp
 """
 
@@ -459,9 +443,9 @@ class UfwRuleTests(unittest.TestCase):
             ["allow", "to", "any", "port", "22", "proto", "tcp", "comment", "ssh"],
         )
         self.assertEqual(
-            helpers.ufw_rule_args(5900, "tcp", "wayvnc", "100.64.0.0/10", "tailscale0"),
+            helpers.ufw_rule_args(5900, "tcp", "example", "100.64.0.0/10", "tailscale0"),
             ["allow", "in", "on", "tailscale0", "from", "100.64.0.0/10",
-             "to", "any", "port", "5900", "proto", "tcp", "comment", "wayvnc"],
+             "to", "any", "port", "5900", "proto", "tcp", "comment", "example"],
         )
 
     def test_parses_simple_and_full_forms(self):
@@ -471,11 +455,11 @@ class UfwRuleTests(unittest.TestCase):
             ("22", "tcp", "any", "ssh", ["allow", "22/tcp"]),
         )
         full = helpers.parse_ufw_rule(
-            "ufw allow in on tailscale0 from 100.64.0.0/10 to any port 5900 proto tcp comment 'wayvnc'"
+            "ufw allow in on tailscale0 from 100.64.0.0/10 to any port 5900 proto tcp comment 'example'"
         )
         self.assertEqual(
             (full["interface"], full["from"], full["port"], full["proto"], full["comment"]),
-            ("tailscale0", "100.64.0.0/10", "5900", "tcp", "wayvnc"),
+            ("tailscale0", "100.64.0.0/10", "5900", "tcp", "example"),
         )
         self.assertIsNone(helpers.parse_ufw_rule("Added user rules (see 'ufw status'):"))
 
@@ -497,9 +481,9 @@ class UfwRuleTests(unittest.TestCase):
         self.assertEqual(len(stale), 3)
         self.assertFalse(any("203.0.113.7" in rule for rule in stale))
 
-    def test_wayvnc_rule_without_the_interface_is_stale(self):
+    def test_rule_without_the_interface_is_stale(self):
         self.assertEqual(
-            self.stale(5900, "tcp", "wayvnc", from_cidr="100.64.0.0/10", interface="tailscale0"),
+            self.stale(5900, "tcp", "example", from_cidr="100.64.0.0/10", interface="tailscale0"),
             ["allow from 100.64.0.0/10 to any port 5900 proto tcp"],
         )
 
@@ -510,7 +494,7 @@ class UfwRuleTests(unittest.TestCase):
             helpers, "run_cmd", side_effect=[show, OK]
         ) as run:
             self.assertTrue(
-                helpers.ufw_remove_stale(5900, "tcp", "wayvnc", "100.64.0.0/10", "tailscale0")
+                helpers.ufw_remove_stale(5900, "tcp", "example", "100.64.0.0/10", "tailscale0")
             )
         self.assertEqual(
             run.call_args.args[0],
@@ -524,135 +508,6 @@ class UfwRuleTests(unittest.TestCase):
         ) as run:
             self.assertTrue(helpers.ufw_remove_stale(22, "tcp", "ssh", wanted=False))
         run.assert_not_called()
-
-
-class WayvncTests(unittest.TestCase):
-    def test_unit_binds_to_the_tailscale_address_only(self):
-        exec_start = next(
-            line for line in wayvnc.UNIT.splitlines() if line.startswith("ExecStart=")
-        )
-        self.assertIn('"$$(tailscale ip -4)"', exec_start)
-        self.assertIn(f'exec wayvnc "$$addr" {wayvnc.PORT}', exec_start)
-        # systemd would expand a single $addr itself, to nothing.
-        self.assertNotRegex(exec_start, r"(?<!\$)\$addr")
-        self.assertIn("WantedBy=graphical-session.target", wayvnc.UNIT)
-
-    def run_start_script(self, address):
-        with tempfile.TemporaryDirectory() as tmp:
-            bin_dir = Path(tmp)
-            (bin_dir / "tailscale").write_text(f"#!/bin/sh\nprintf '%s' '{address}'\n")
-            (bin_dir / "wayvnc").write_text('#!/bin/sh\necho "listening on [$1]:$2"\n')
-            for tool in ("tailscale", "wayvnc"):
-                (bin_dir / tool).chmod(0o755)
-            return subprocess.run(
-                ["/bin/sh", "-c", wayvnc.START_SCRIPT_SH],
-                capture_output=True, text=True, check=False,
-                env={"PATH": f"{bin_dir}:/usr/bin:/bin"},
-            )
-
-    def test_start_script_binds_the_tailnet_address(self):
-        result = self.run_start_script("100.101.102.103")
-        self.assertEqual(result.returncode, 0)
-        self.assertEqual(result.stdout.strip(), f"listening on [100.101.102.103]:{wayvnc.PORT}")
-
-    def test_start_script_refuses_an_empty_address(self):
-        result = self.run_start_script("")
-        self.assertEqual(result.returncode, 1)
-        self.assertEqual(result.stdout, "")
-        self.assertIn("no Tailscale IPv4 address", result.stderr)
-
-    def test_firewall_rule_is_scoped_to_the_tailnet_interface(self):
-        with mock.patch.object(wayvnc, "parse_dry_run"), mock.patch.object(
-            wayvnc, "get_remote_access_config", return_value={"wayvnc": True}
-        ), mock.patch.object(wayvnc, "IS_ARCH", True), mock.patch.object(
-            wayvnc, "install_wayvnc", return_value=True
-        ), mock.patch.object(wayvnc, "install_pam", return_value=True), mock.patch.object(
-            wayvnc, "install_config", return_value=(True, False)
-        ), mock.patch.object(wayvnc, "install_unit", return_value=True), mock.patch.object(
-            wayvnc, "systemctl_enable", return_value=True
-        ), mock.patch.object(wayvnc, "ufw_allow", return_value=True) as allow, mock.patch.object(
-            wayvnc, "ufw_remove_stale", return_value=True
-        ) as remove:
-            self.assertEqual(wayvnc.main(), 0)
-        expected = {"from_cidr": "100.64.0.0/10", "interface": "tailscale0"}
-        allow.assert_called_once_with(5900, "tcp", "wayvnc", **expected)
-        remove.assert_called_once_with(5900, "tcp", "wayvnc", **expected)
-
-    def test_turning_it_off_stops_the_unit_and_closes_the_port(self):
-        helpers.set_dry_run(False)
-        with tempfile.TemporaryDirectory() as tmp:
-            unit_path = Path(tmp) / "wayvnc.service"
-            unit_path.write_text(wayvnc.UNIT)
-            with mock.patch.object(wayvnc, "parse_dry_run"), mock.patch.object(
-                wayvnc, "get_remote_access_config", return_value={}
-            ), mock.patch.object(wayvnc, "UNIT_PATH", unit_path), mock.patch.object(
-                wayvnc, "systemctl_disable", return_value=True
-            ) as disable, mock.patch.object(wayvnc, "run_cmd", return_value=OK), mock.patch.object(
-                wayvnc, "ufw_remove_stale", return_value=True
-            ) as remove:
-                self.assertEqual(wayvnc.main(), 0)
-            self.assertFalse(unit_path.exists())
-        disable.assert_called_once_with("wayvnc.service", user=True)
-        remove.assert_called_once_with(5900, "tcp", "wayvnc", wanted=False)
-
-    def test_unit_is_rewritten_only_when_it_differs(self):
-        helpers.set_dry_run(False)
-        with tempfile.TemporaryDirectory() as tmp:
-            unit_path = Path(tmp) / "wayvnc.service"
-            ok = mock.Mock(returncode=0, stderr="")
-            with mock.patch.object(wayvnc, "UNIT_PATH", unit_path), mock.patch.object(
-                wayvnc, "run_cmd", return_value=ok
-            ) as run:
-                self.assertTrue(wayvnc.install_unit())
-                self.assertTrue(wayvnc.install_unit())
-            self.assertEqual(unit_path.read_text(), wayvnc.UNIT)
-        run.assert_called_once()
-
-    def test_config_requires_a_pam_login(self):
-        lines = wayvnc.CONFIG.splitlines()
-        self.assertIn("enable_auth=true", lines)
-        self.assertIn("enable_pam=true", lines)
-        self.assertIn(f"rsa_private_key_file={wayvnc.RSA_KEY_PATH}", lines)
-        self.assertNotIn("relax_encryption=true", lines)
-
-    def test_pam_locks_out_after_three_failures_in_a_private_tally(self):
-        faillock = [line for line in wayvnc.PAM.splitlines() if "pam_faillock.so" in line]
-        self.assertEqual(
-            [line.split()[3] for line in faillock], ["preauth", "authfail", "authsucc"]
-        )
-        for line in faillock:
-            self.assertIn("deny=3", line)
-            self.assertIn("unlock_time=600", line)
-            self.assertIn(f"dir={wayvnc.FAILLOCK_DIR}", line)
-        self.assertNotIn("/run/faillock", wayvnc.PAM)
-
-    def test_pacman_hook_restores_the_pam_file_after_upgrades(self):
-        hook = wayvnc.PACMAN_HOOK
-        self.assertIn("Operation = Upgrade", hook)
-        self.assertIn("Target = wayvnc", hook)
-        self.assertIn(f"{wayvnc.PAM_MASTER_PATH} {wayvnc.PAM_PATH}", hook)
-        self.assertFalse(str(wayvnc.PAM_MASTER_PATH).startswith("/etc/pam.d/"))
-
-    def test_config_change_restarts_wayvnc_and_rerun_does_not(self):
-        helpers.set_dry_run(False)
-        with tempfile.TemporaryDirectory() as tmp:
-            config_dir = Path(tmp) / "wayvnc"
-            key = config_dir / "rsa_key.pem"
-
-            def keygen(cmd, **kwargs):
-                key.write_text("key")
-                return mock.Mock(returncode=0, stderr="")
-
-            with mock.patch.object(wayvnc, "CONFIG_DIR", config_dir), mock.patch.object(
-                wayvnc, "CONFIG_PATH", config_dir / "config"
-            ), mock.patch.object(wayvnc, "RSA_KEY_PATH", key), mock.patch.object(
-                wayvnc, "run_cmd", side_effect=keygen
-            ) as run:
-                self.assertEqual(wayvnc.install_config(), (True, True))
-                self.assertEqual(wayvnc.install_config(), (True, False))
-            run.assert_called_once()
-            self.assertEqual((config_dir / "config").read_text(), wayvnc.CONFIG)
-            self.assertEqual(key.stat().st_mode & 0o777, 0o600)
 
 
 class RexTests(unittest.TestCase):
@@ -669,9 +524,9 @@ class RexTests(unittest.TestCase):
 
     def run_main(self, remote):
         with mock.patch.object(rex, "parse_dry_run"), mock.patch.object(
-            rex, "IS_ARCH", True
-        ), mock.patch.object(rex, "trust_signing_key", return_value=True), mock.patch.object(
-            rex, "configure_repo", return_value=True
+            rex, "IS_DEBIAN", True
+        ), mock.patch.object(
+            rex, "configure_apt_repo", return_value=True
         ), mock.patch.object(rex, "ensure_package", return_value=True), mock.patch.object(
             rex, "enable_linger", return_value=True
         ), mock.patch.object(rex, "systemctl_enable", return_value=True) as enable, mock.patch.object(
@@ -703,22 +558,19 @@ class RexTests(unittest.TestCase):
         for call in run.call_args_list:
             self.assertNotIn("restart", call.args[0])
 
-    def test_skips_where_neither_arch_nor_debian(self):
+    def test_skips_off_debian(self):
         with mock.patch.object(rex, "parse_dry_run"), mock.patch.object(
-            rex, "IS_ARCH", False
-        ), mock.patch.object(rex, "IS_DEBIAN", False), mock.patch.object(
-            rex, "trust_signing_key"
-        ) as trust, mock.patch.object(rex, "configure_apt_repo") as apt:
+            rex, "IS_DEBIAN", False
+        ), mock.patch.object(rex, "configure_apt_repo") as apt:
             self.assertEqual(rex.main(), 0)
-        trust.assert_not_called()
         apt.assert_not_called()
 
     def test_debian_uses_the_apt_repo(self):
         with mock.patch.object(rex, "parse_dry_run"), mock.patch.object(
-            rex, "IS_ARCH", False
-        ), mock.patch.object(rex, "IS_DEBIAN", True), mock.patch.object(
+            rex, "IS_DEBIAN", True
+        ), mock.patch.object(
             rex, "configure_apt_repo", return_value=True
-        ) as apt, mock.patch.object(rex, "trust_signing_key") as trust, mock.patch.object(
+        ) as apt, mock.patch.object(
             rex, "ensure_package", return_value=True
         ) as pkg, mock.patch.object(rex, "enable_linger", return_value=True), mock.patch.object(
             rex, "systemctl_enable", return_value=True
@@ -727,7 +579,6 @@ class RexTests(unittest.TestCase):
         ):
             self.assertEqual(rex.main(), 0)
         apt.assert_called_once()
-        trust.assert_not_called()
         self.assertEqual(pkg.call_args.kwargs["apt"], "rex")
 
     def test_apt_pin_prefers_superlogical_and_blocks_other_rex(self):
@@ -736,12 +587,13 @@ class RexTests(unittest.TestCase):
         self.assertIn("Pin-Priority: 1001", content)
         self.assertIn("Pin-Priority: -1", content)
 
-    def test_refuses_a_key_with_the_wrong_fingerprint(self):
-        with mock.patch.object(rex, "key_is_trusted", return_value=False), mock.patch.object(
+    def test_refuses_a_keyring_with_the_wrong_fingerprint(self):
+        keyring = Path(self.tmp.name) / "rex-archive-keyring.gpg"
+        with mock.patch.object(rex, "APT_KEYRING", keyring), mock.patch.object(
             rex, "run_cmd", return_value=self.ok
         ) as run, mock.patch.object(rex, "fingerprints_of", return_value=["0" * 40]):
-            self.assertFalse(rex.trust_signing_key())
-        self.assertFalse(any(c.args[0][:2] == ["sudo", "pacman-key"] for c in run.call_args_list))
+            self.assertFalse(rex.configure_apt_repo())
+        self.assertFalse(any(c.args[0][:2] == ["sudo", "install"] for c in run.call_args_list))
 
 
 if __name__ == "__main__":

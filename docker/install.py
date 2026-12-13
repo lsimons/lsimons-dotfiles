@@ -40,12 +40,12 @@ from helpers import (
     warn,
 )
 
-# (label, pacman package, apt package). Ubuntu packages the engine as
-# docker.io and the compose plugin under its v2 name.
+# (label, apt package). Ubuntu packages the engine as docker.io and the
+# compose plugin under its v2 name.
 LINUX_PACKAGES = [
-    ("docker", "docker", "docker.io"),
-    ("docker-compose", "docker-compose", "docker-compose-v2"),
-    ("docker-buildx", "docker-buildx", "docker-buildx"),
+    ("docker", "docker.io"),
+    ("docker-compose", "docker-compose-v2"),
+    ("docker-buildx", "docker-buildx"),
 ]
 
 
@@ -164,8 +164,8 @@ def first_start_rancher(flags):
 
 
 def install_linux_docker():
-    for label, pacman, apt in LINUX_PACKAGES:
-        if not ensure_package(label, pacman=pacman, apt=apt):
+    for label, apt in LINUX_PACKAGES:
+        if not ensure_package(label, apt=apt):
             return False
     return enable_docker_service() and join_docker_group()
 

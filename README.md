@@ -2,7 +2,7 @@
 
 Homedir setup for @lsimons (and @lsimons-bot)
 
-A modular dotfiles configuration for macOS, Arch-based Linux and Ubuntu (including under WSL2), featuring ZSH and Bash support, XDG Base Directory compliance, and 1Password CLI integration for secure secret management.
+A modular dotfiles configuration for macOS, Ubuntu (including under WSL2) and Windows, featuring ZSH and Bash support, XDG Base Directory compliance, and 1Password CLI integration for secure secret management.
 
 ## Features
 
@@ -13,22 +13,20 @@ A modular dotfiles configuration for macOS, Arch-based Linux and Ubuntu (includi
 - **Bash configuration** - Modular Bash setup with the same topic-based loading
 - **Python-based installation** - Idempotent installation automation
 - **Cross-platform packaging** - One package name per platform: Homebrew
-  on macOS, pacman/yay on Arch, apt on Ubuntu with mise filling the gaps
-  in its archive. Topics that only make sense on one platform declare it
+  on macOS, apt on Ubuntu with mise filling the gaps in its archive. Topics that only make sense on one platform declare it
   in a `platforms.txt` and are skipped elsewhere
 - **Development tools** - Includes editors, terminals, CLI tools, and coding agents
 
 ## Quick Start
 
-These dotfiles install natively on **macOS**, **Arch-based Linux** and
-**Ubuntu**, including Ubuntu under **WSL2**. Native Windows is not a target of `install.py`; the `windows/`
+These dotfiles install natively on **macOS** and **Ubuntu**, including
+Ubuntu under **WSL2**. Native Windows is not a target of `install.py`; the `windows/`
 directory bootstraps a Windows host with PowerShell instead. Pick your
 platform:
 
 | You are on | Do this |
 |------------|---------|
 | macOS | [Prepare](#macos), then run the [common steps](#common-steps) |
-| Arch-based Linux | Run the [common steps](#common-steps) |
 | Ubuntu (desktop or server) | Run the [common steps](#common-steps) |
 | Windows 11 | Bootstrap Windows with [windows/README.md](./windows/README.md), then optionally add [WSL2](#windows-11--wsl2) |
 | Ubuntu under WSL2 | [Prepare Windows](#windows-11--wsl2), then run the common steps inside WSL |
@@ -57,7 +55,7 @@ source ~/.zshrc                  # or open a new terminal
 
 The installer needs **Python 3.11 or newer** and stops with a message if
 the interpreter is too old. It bootstraps the platform's package manager
-itself (Homebrew, yay, or the vendor apt repositories) and then runs
+itself (Homebrew, or the vendor apt repositories) and then runs
 every topic that supports the platform. Installing packages needs root
 on Linux, so `sudo` may ask for your password once — the same way a
 Homebrew cask does on macOS.
@@ -88,13 +86,6 @@ Homebrew, it runs a pinned, hash-checked copy of the same script instead
 Then run the common steps. Desktop apps (Ghostty, Zed, Vivaldi, fonts,
 the 1Password app) install as Homebrew casks; the `dock/`, `terminal/`,
 `swiftdialog/` and `timeout/` topics are macOS-only.
-
-### Arch-based Linux
-
-Nothing to prepare: Arch is a rolling release, so its `python` is always
-new enough, and the installer adds `base-devel`, `git` and `yay` itself.
-Run the common steps. Arch derivatives are recognised through `ID_LIKE`
-in `/etc/os-release`.
 
 ### Ubuntu
 
@@ -149,8 +140,7 @@ workflow audit — and `mise run ci-watch` follows the real run on GitHub.
 The installation script (`./script/install.py`) will:
 
 1. **Bootstrap the package manager** — Homebrew plus `python@3` on macOS;
-   the `base-devel`/`git`/`python` prerequisites plus `yay` on Arch; on
-   Ubuntu the build prerequisites plus the vendor apt repositories for
+   on Ubuntu the build prerequisites plus the vendor apt repositories for
    mise, GitHub CLI and 1Password, which Ubuntu's own archive lacks or
    ships stale
 2. **Create `~/.dotfiles` symlink** pointing to this repository
@@ -163,7 +153,7 @@ The installation script (`./script/install.py`) will:
 |-------|----------|
 | `1password/` | 1Password app and CLI (`op`). Under WSL: no app, but a systemd user service bridging the Windows app's SSH agent into `~/.1password/agent.sock`, and `op` running the Windows `op.exe` |
 | `agents/` | Shared coding-agent instructions, links to the [lsimons-skills](https://github.com/lsimons/lsimons-skills) collection, repository config sync, and the `agent-browser` CLI (mise npm tool) |
-| `agentsview/` | [AgentsView](https://www.agentsview.io) browser for past coding-agent sessions (Homebrew cask, AUR, mise on Debian/Ubuntu) |
+| `agentsview/` | [AgentsView](https://www.agentsview.io) browser for past coding-agent sessions (Homebrew cask, mise on Debian/Ubuntu) |
 | `ansible/` | Ansible and related tools |
 | `aws/` | AWS CLI (`awscli`) + default `~/.aws/config`; `saml2aws` configured with the Browser provider for Okta OIE, with Chromium pre-fetched by a version-pinned Playwright run through `mise exec` |
 | `azure/` | Azure CLI (`az`) |
@@ -186,8 +176,8 @@ The installation script (`./script/install.py`) will:
 | `gnome/` | GNOME desktop layer (Ubuntu Desktop): dash favourites (the `dock/` apps), Ghostty as the default terminal (`xdg-terminals.list`), dark style and Yaru dark themes, monospace font. Skipped where gnome-shell is absent. **Linux desktop only** |
 | `go/` | Go (via mise) |
 | `gnu-tools/` | GNU sed (`gsed`) and `watch`. **macOS only** — Linux already has both |
-| `ghostty/` | Ghostty terminal (Ubuntu's archive from 26.04; no aarch64 build on Arch — config only there) |
-| `git/` | Git + credential helpers (`gh` for GitHub, `glab` per GitLab host, Git Credential Manager for Azure DevOps: Homebrew, AUR, or upstream's release through mise on Debian/Ubuntu), git-filter-repo, Git LFS (installed and initialized) |
+| `ghostty/` | Ghostty terminal (Ubuntu's archive from 26.04; config only on older releases) |
+| `git/` | Git + credential helpers (`gh` for GitHub, `glab` per GitLab host, Git Credential Manager for Azure DevOps: Homebrew, or upstream's release through mise on Debian/Ubuntu), git-filter-repo, Git LFS (installed and initialized) |
 | `herdr/` | herdr terminal agent multiplexer + LSD Warm Light theme |
 | `jdk/` | OpenJDK (via mise) |
 | `jq/` | jq JSON processor (used by the Claude statusline) |
@@ -202,8 +192,8 @@ The installation script (`./script/install.py`) will:
 | `power/` | Whether the machine may sleep: `power.sleep: false` writes a systemd-sleep drop-in disallowing suspend and hibernate. **Linux desktop only**; see [Power](#power-power) |
 | `postgres/` | PostgreSQL 16 client, keg-only and **not linked** (a project puts `/opt/homebrew/opt/postgresql@16/bin` on its own PATH). **macOS only** |
 | `python/` | Python (via mise) + XDG config |
-| `quarto/` | Quarto (Homebrew cask; `quarto-cli-bin` from the AUR; upstream's release through mise on Debian/Ubuntu) |
-| `rex/` | [Rex](https://superlogical.com) personal server on Arch (the signed `[rex]` pacman repo) and Ubuntu Desktop (Superlogical's apt repository, snapshot suite, pinned so Ubuntu's unrelated Perl `rex` never wins), `rex.socket` + `rex.service` as user units, lingering on. Serving it on the tailnet is **opt-in per machine** via `remoteAccess.rex`. macOS GUI not set up yet. In any Rex terminal or SSH session used from another machine, `zed PATH` opens Zed on that machine over SSH (see Remote access) |
+| `quarto/` | Quarto (Homebrew cask; upstream's release through mise on Debian/Ubuntu) |
+| `rex/` | [Rex](https://superlogical.com) personal server on Ubuntu Desktop (Superlogical's apt repository, snapshot suite, pinned so Ubuntu's unrelated Perl `rex` never wins), `rex.socket` + `rex.service` as user units, lingering on. Serving it on the tailnet is **opt-in per machine** via `remoteAccess.rex`. macOS GUI not set up yet. In any Rex terminal or SSH session used from another machine, `zed PATH` opens Zed on that machine over SSH (see Remote access) |
 | `ruby/` | Ruby (via mise) |
 | `rust/` | Rust (via mise) + CARGO_HOME |
 | `secretive/` | [Secretive](https://github.com/maxgoedjen/secretive) (Secure Enclave SSH agent; cask, needs admin) and `age-plugin-se`. Key creation and GitHub registration stay manual; 1Password stays the default agent. **macOS only** |
@@ -211,7 +201,7 @@ The installation script (`./script/install.py`) will:
 | `ssh/` | SSH configuration (post-quantum warning, 1Password agent, agent forwarding to my own SSH hosts), and on Linux an `ssh-agent` systemd user unit holding the AI signing key; `ssh-add-ai` loads it by passphrase from a remote (SSH or Rex) session |
 | `sshd/` | OpenSSH server: `authorized_keys` from the machine config, keys-only login, port 22 in ufw. On macOS it writes `authorized_keys` and turns off password login; Remote Login itself stays a System Settings choice. **Opt-in per machine** via `remoteAccess.sshd` |
 | `swiftdialog/` | swiftDialog (via Homebrew cask; skipped if already present, e.g. via MDM). **macOS only** |
-| `tailscale/` | Tailscale (Homebrew cask on macOS, `tailscale` + `tailscaled` on Arch, Tailscale's apt repository on Debian/Ubuntu). Joining the tailnet stays manual |
+| `tailscale/` | Tailscale (Homebrew cask on macOS, Tailscale's apt repository on Debian/Ubuntu). Joining the tailnet stays manual |
 | `terminal/` | macOS Terminal.app "LSD Warm Light" profile (mirrors Ghostty). **macOS only** |
 | `terraform/` | tfenv and Terraform |
 | `timeout/` | `timeout` command for macOS (via the `aisk/tap` Homebrew tap). **macOS only** — Linux coreutils already has it |
@@ -219,11 +209,10 @@ The installation script (`./script/install.py`) will:
 | `toolbelt/` | CLI toolbelt via mise: ripgrep, fd, bat, yq, ast-grep, shellcheck, shfmt, hyperfine, typst, pandoc, cloudflared, age; plus socat and tokei from the platform package manager |
 | `topgrade/` | topgrade (automated updates) |
 | `uv/` | uv (Python package manager) |
-| `vivaldi/` | Vivaldi Browser (Vivaldi's apt repository on Debian/Ubuntu, which the package then maintains itself; no aarch64 build on Arch) |
-| `wayvnc/` | wayvnc remote desktop for a Hyprland session (skipped off Arch), bound to the machine's Tailscale address, with a PAM login and lockout, as a systemd user unit plus a tailnet-only ufw rule. **Opt-in per machine** via `remoteAccess.wayvnc`; Linux desktop only |
+| `vivaldi/` | Vivaldi Browser (Vivaldi's apt repository on Debian/Ubuntu, which the package then maintains itself) |
 | `wordpress/` | WordPress shell environment |
-| `zed/` | Zed editor (`zeditor` on Arch, plus `~/.local/bin/zed` running it so `zed` works there too; no aarch64 build — config only there. Zed Industries' classic snap on Debian/Ubuntu, which is `zed` already) |
-| `zsh/` | ZSH itself (Arch has no zsh by default) and its directories |
+| `zed/` | Zed editor (Zed Industries' classic snap on Debian/Ubuntu; no aarch64 Linux build — config only there) |
+| `zsh/` | ZSH itself and its directories |
 
 ## For AI Agents
 
@@ -268,8 +257,7 @@ files.
 | Platform | Installer | Packages from | Desktop topics | Notes |
 |----------|-----------|---------------|----------------|-------|
 | macOS | `install.py` | Homebrew (formulae and casks) | yes | Needs `brew install python` first; see [Quick Start](#macos) |
-| Arch-based Linux | `install.py` | pacman, yay for the AUR | yes | Derivatives are recognised through `ID_LIKE` in `/etc/os-release`, so Arch Linux ARM counts too |
-| Ubuntu / Debian | `install.py` | apt, mise for the rest | on a desktop session | Tested on real hardware: Ubuntu 26.04 LTS Desktop (GNOME) on an Intel Mac mini (Late 2014); the Arch-only `wayvnc/` topic skips there; remote use is SSH and Rex. Ubuntu's archive has no mise or 1Password CLI and a stale gh; the bootstrap adds the vendors' apt repositories for those |
+| Ubuntu / Debian | `install.py` | apt, mise for the rest | on a desktop session | Tested on real hardware: Ubuntu 26.04 LTS Desktop (GNOME) on an Intel Mac mini (Late 2014); remote use is SSH and Rex. Ubuntu's archive has no mise or 1Password CLI and a stale gh; the bootstrap adds the vendors' apt repositories for those |
 | Ubuntu under WSL2 | `install.py` | apt, mise for the rest | no | The Windows host owns editor, browser, fonts and the 1Password app; the `1password/` topic bridges the Windows app's SSH agent and CLI into WSL. See [docs/WSL_UBUNTU_SETUP.md](./docs/WSL_UBUNTU_SETUP.md) |
 | Windows 11 (native) | `windows/*.ps1` | winget, Scoop, mise | yes | Not handled by `install.py`. PowerShell bootstrap for the Windows host, x64 or ARM64; see [windows/README.md](./windows/README.md). Pair with WSL2 above for the Linux shell |
 
@@ -278,10 +266,9 @@ Topic installers should not branch on the platform themselves. Call
 platform, and let it pick the manager:
 
 ```python
-ensure_package("GitHub CLI", brew="gh", pacman="github-cli", apt="gh", command="gh")
-ensure_package("topgrade", brew="topgrade", aur="topgrade", mise="topgrade",
-               command="topgrade")
-ensure_package("Ghostty", brew="ghostty", cask=True, pacman="ghostty",
+ensure_package("GitHub CLI", brew="gh", apt="gh", command="gh")
+ensure_package("topgrade", brew="topgrade", mise="topgrade", command="topgrade")
+ensure_package("Ghostty", brew="ghostty", cask=True, apt="ghostty",
                command="ghostty", optional=True)
 ```
 
@@ -420,7 +407,7 @@ Every key is optional in `<hostname>.json`. `default.json` must set
 | `docker.vmMemoryGB`, `docker.vmCPUs` | positive integer | See [Rancher Desktop](#rancher-desktop-docker) |
 | `docker.kubernetes` | boolean | See [Rancher Desktop](#rancher-desktop-docker) |
 | `providers.litellm.op_account`, `.op_ref` | string | See [Provider credentials](#provider-credentials-providers) |
-| `remoteAccess.sshd`, `.wayvnc`, `.rex` | boolean | See [Remote access](#remote-access-remoteaccess) |
+| `remoteAccess.sshd`, `.rex` | boolean | See [Remote access](#remote-access-remoteaccess) |
 | `remoteAccess.allowFrom` | string (CIDR) | See [Remote access](#remote-access-remoteaccess) |
 | `claude.docker`, `.dockerByDefault`, `.removeDenyRules` | boolean | See [Claude Code](#claude-code-claude) |
 | `power.sleep` | boolean | See [Power](#power-power) |
@@ -568,7 +555,7 @@ Both CLIs keep their token in the system keyring where one is reachable
 (macOS Keychain, Secret Service on Linux) and fall back to a mode-0600
 config file on a headless box. Azure DevOps is the exception: it needs
 Entra ID OAuth, so `dev.azure.com` is scoped to Git Credential Manager,
-written only where GCM is installed (Homebrew, AUR; mise on Debian and
+written only where GCM is installed (Homebrew; mise on Debian and
 Ubuntu, which have no package), with `credentialStore = secretservice` on Linux because GCM
 refuses to run there without a store named.
 
@@ -633,7 +620,7 @@ instead of falling back to another machine's account or reference.
 
 ### Remote access (`remoteAccess`)
 
-Hosting SSH, a VNC desktop or Rex on the tailnet is opt-in per machine,
+Hosting SSH or Rex on the tailnet is opt-in per machine,
 since each one lets another machine in:
 
 ```json
@@ -641,8 +628,7 @@ since each one lets another machine in:
   "remoteAccess": {
     "allowFrom": "192.168.2.0/24",
     "rex": true,
-    "sshd": true,
-    "wayvnc": true
+    "sshd": true
   }
 }
 ```
@@ -695,28 +681,10 @@ since each one lets another machine in:
   Git commit signing in that session still goes through the local
   `op-ssh-sign`, not the forwarded agent. Rex has no agent forwarding,
   so a Rex terminal always uses the machine's own agent.
-- `wayvnc` runs the `wayvnc/` topic: wayvnc as a systemd user unit that
-  starts with the Hyprland session and listens on this machine's
-  Tailscale IPv4 address only (it refuses to start without one), plus
-  5900/tcp in ufw for the tailnet range (`100.64.0.0/10`) arriving on
-  `tailscale0`. Turning `wayvnc` off again stops and removes the unit
-  and deletes the rule. Connecting requires logging in as the desktop user
-  with the system password (PAM). Three consecutive failures lock VNC
-  logins for 10 minutes; the tally lives in
-  `~/.local/state/wayvnc/faillock`, separate from the local login's, so
-  it never locks the console or lock screen. Inspect or clear it with
-  `faillock --dir ~/.local/state/wayvnc/faillock --user $USER [--reset]`.
-  wayvnc upgrades overwrite `/etc/pam.d/wayvnc`, so a pacman hook puts
-  the topic's copy back. Connect from another tailnet device with
-  TigerVNC or RealVNC; macOS Screen Sharing does not work, as it asks
-  only for a password, never a username. wayvnc encodes on the
-  CPU and never touches GPU buffers, which is why it replaced Sunshine
-  here.
 - `allowFrom` scopes the `sshd` ufw rule to one CIDR, normally the home
-  LAN. Omit it to allow from anywhere the firewall already permits. The
-  `wayvnc` rule is always tailnet-only and ignores it.
+  LAN. Omit it to allow from anywhere the firewall already permits.
 
-All three hosts depend on the `tailscale/` topic, which installs Tailscale on
+Both hosts depend on the `tailscale/` topic, which installs Tailscale on
 every machine but leaves `tailscale up` to the user.
 
 ### Claude Code (`claude`)
@@ -853,7 +821,6 @@ Command Line Tools. Install a newer Python and re-run:
 
 ```bash
 brew install python              # macOS
-sudo pacman -S python            # Arch
 sudo apt-get install -y python3  # Debian/Ubuntu
 ./script/install.py
 ```
@@ -895,8 +862,8 @@ forwarded from another machine's agent. Older installs had it as
 enables the `ssh-agent.socket` systemd user unit (or writes an equivalent
 service where the distro ships none), and `ssh/rc.sh` exports its
 socket as `SSH_AUTH_SOCK` when nothing else has set one. The socket is
-`$XDG_RUNTIME_DIR/ssh-agent.socket` on Arch and
-`$XDG_RUNTIME_DIR/openssh_agent` on Debian/Ubuntu. Where GNOME's own SSH
+`$XDG_RUNTIME_DIR/openssh_agent` with Debian/Ubuntu's unit and
+`$XDG_RUNTIME_DIR/ssh-agent.socket` with the installer's own service. Where GNOME's own SSH
 agent is installed (`gcr-ssh-agent.socket`, Ubuntu's desktop), the
 installer masks it, so the desktop and SSH sessions share one agent.
 That takes effect after a reboot: lingering keeps the systemd user

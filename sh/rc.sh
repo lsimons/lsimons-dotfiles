@@ -5,13 +5,13 @@ export LANG=en_US.UTF-8
 # Preferred editor: the first one actually installed wins. micro comes
 # first because it runs inside the terminal: over a remote terminal
 # session (Rex remoting, ssh) a GUI editor like Zed opens on whichever
-# machine runs the shell, not in front of you. Zed stays as a fallback
-# (its Linux binary is `zeditor`), then nvim and vim.
+# machine runs the shell, not in front of you. Zed stays as a fallback,
+# then nvim and vim.
 #
 # VISUAL and GIT_EDITOR get the same value so nothing falls back to its
 # own default: git checks GIT_EDITOR before core.editor, and many tools
 # prefer VISUAL over EDITOR.
-for _dotfiles_editor in micro "zed -w" "zeditor -w" nvim vim; do
+for _dotfiles_editor in micro "zed -w" nvim vim; do
   if command -v "${_dotfiles_editor%% *}" >/dev/null 2>&1; then
     export EDITOR="$_dotfiles_editor"
     export VISUAL="$_dotfiles_editor"

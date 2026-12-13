@@ -42,9 +42,7 @@ from helpers import (
 # its GitHub releases, which mise's github backend installs directly, on
 # every platform and behind mise's 7-day minimum_release_age. On macOS this
 # replaces the third-party nicosuave/tap Homebrew tap, which had to be
-# marked trusted and so put the tap's Ruby code in every `brew` run; on
-# Arch it replaces the AUR package named `memex`, which is not tied to
-# this upstream.
+# marked trusted and so put the tap's Ruby code in every `brew` run.
 MISE_TOOL = "github:nicosuave/memex"
 
 # What earlier versions of this installer set up on macOS; removed again

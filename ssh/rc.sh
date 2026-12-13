@@ -4,8 +4,8 @@
 # no systemd user environment, so this is what covers them. Runs for
 # non-interactive shells too: AI tools spawn those for git.
 #
-# The socket is ssh-agent.socket on Arch (and where ssh/install.py writes
-# its own unit), openssh_agent on Debian/Ubuntu. Keep this list in sync
+# The socket is openssh_agent where Debian/Ubuntu's unit runs, and
+# ssh-agent.socket where ssh/install.py writes its own unit. Keep this list in sync
 # with AGENT_SOCKET_NAMES in ssh/install.py.
 if [ -z "${SSH_AUTH_SOCK:-}" ]; then
   for _dotfiles_agent_socket in ssh-agent.socket openssh_agent; do

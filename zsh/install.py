@@ -20,9 +20,9 @@ def main():
     install_symlinks(Path(__file__).resolve().parent)
 
     # macOS has shipped zsh as the default login shell since Catalina, so
-    # this is a no-op there. Arch installs bash only.
+    # this is a no-op there.
     zsh_was_present = command_exists("zsh")
-    if not ensure_package("zsh", brew="zsh", pacman="zsh", apt="zsh", command="zsh"):
+    if not ensure_package("zsh", brew="zsh", apt="zsh", command="zsh"):
         return 1
 
     # Deliberately not running chsh: a Linux desktop's own integrations

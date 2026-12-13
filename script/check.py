@@ -395,14 +395,13 @@ def validate_machine_data(data, source, *, require_git=False) -> list[str]:
     if 'remoteAccess' in data and object_at(
         data['remoteAccess'],
         '$.remoteAccess',
-        {'allowFrom', 'rex', 'sshd', 'wayvnc'},
+        {'allowFrom', 'rex', 'sshd'},
     ):
         remote = data['remoteAccess']
         for key, expected_type in (
             ('allowFrom', str),
             ('rex', bool),
             ('sshd', bool),
-            ('wayvnc', bool),
         ):
             if key in remote and type(remote[key]) is not expected_type:
                 _machine_error(

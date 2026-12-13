@@ -1,9 +1,9 @@
 # WSL2 + Ubuntu setup
 
 How these dotfiles install inside **WSL2 Ubuntu 24.04** on a Windows 11 host
-that was itself set up with [`windows/`](../windows/README.md). Ubuntu rather
-than Arch because it is the most common WSL distro among colleagues at work.
-Two uses drive it:
+that was itself set up with [`windows/`](../windows/README.md). Ubuntu
+because it is the most common WSL distro among colleagues at work, and
+the only Linux these dotfiles support. Two uses drive it:
 
 1. Run Claude Code with `/sandbox` (bubblewrap). Windows-native `claude.exe`
    cannot sandbox. Both `/sandbox` and
@@ -11,8 +11,6 @@ Two uses drive it:
    endorsed at work; teams pick either.
 2. Carry the macOS/Linux dotfiles config over to WSL, so the WSL shell feels
    like the Mac.
-
-WSL means Ubuntu on WSL only; there is no Arch-on-WSL variant.
 
 ## Windows side
 

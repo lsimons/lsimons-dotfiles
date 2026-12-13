@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Installation script for Rex (https://superlogical.com).
 
-On Arch-based Linux this sets up a personal Rex server:
+On Debian/Ubuntu desktops this sets up a personal Rex server:
 
-* the `[rex]` pacman repository, trusting only Superlogical's signing
-  key, pinned by fingerprint below;
+* Superlogical's apt repository, set up the way their install.sh does:
+  the keyring in /usr/share/keyrings (trusted only when it holds
+  Superlogical's signing key, pinned by fingerprint below), a deb822
+  `rex.sources` (snapshot suite), and an apt pin that prefers
+  Superlogical's `rex` and refuses every other one (Ubuntu's archive
+  has an unrelated Perl tool of the same name);
 * the `rex` package;
 * `rex.socket` and `rex.service` as systemd user units, the same state
   `rex server install --user` leaves behind;
@@ -24,24 +28,15 @@ A package upgrade or drop-in change never restarts rex.service here: a
 restart ends every Rex session, possibly the one running this installer.
 The installer says so and leaves the restart to the user.
 
-On Debian/Ubuntu desktops the same server comes from Superlogical's apt
-repository, set up the way their install.sh does: the keyring in
-/usr/share/keyrings, a deb822 `rex.sources` (snapshot suite), and an apt
-pin that prefers Superlogical's `rex` and refuses every other one
-(Ubuntu's archive has an unrelated Perl tool of the same name). The same
-units, drop-in and lingering follow.
-
 macOS: the Rex GUI. Not set up yet.
 """
 
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "script"))
 from helpers import (
-    IS_ARCH,
     IS_DEBIAN,
     XDG_CONFIG_HOME,
     dry,
@@ -61,21 +56,9 @@ from helpers import (
     write_file,
 )
 
-# Superlogical Package Signing <hello@superlogical.com>. The key is
-# downloaded from KEY_URL but only trusted when it has this fingerprint.
+# Superlogical Package Signing <hello@superlogical.com>. The keyring is
+# downloaded from APT_KEY_URL but only trusted when it has this fingerprint.
 KEY_FINGERPRINT = "E28636AC71905C6DDE40C1EDFAA6B80F641307A7"
-KEY_URL = "https://pkgs.superlogical.com/rex/keys/rex.asc"
-
-PACMAN_CONF = Path("/etc/pacman.conf")
-REPO_CONF_PATH = Path("/etc/pacman.d/rex.conf")
-REPO_INCLUDE = f"Include = {REPO_CONF_PATH}"
-REPO_DB_PATH = Path("/var/lib/pacman/sync/rex.db")
-REPO_CONF = (
-    "# Managed by lsimons-dotfiles (rex/install.py). Do not edit by hand.\n"
-    "[rex]\n"
-    "SigLevel = Required DatabaseRequired\n"
-    "Server = https://pkgs.superlogical.com/rex/arch/snapshot/$arch\n"
-)
 
 APT_REPO_URL = "https://pkgs.superlogical.com/rex/apt"
 APT_KEY_URL = "https://pkgs.superlogical.com/rex/keys/rex-archive-keyring.gpg"
@@ -113,82 +96,9 @@ def drop_in_content(hostname):
     )
 
 
-def key_is_trusted():
-    result = run_cmd(["pacman-key", "--list-keys", KEY_FINGERPRINT], check=False, capture_output=True)
-    return result.returncode == 0
-
-
 def fingerprints_of(key_path):
     """Primary-key fingerprints in an OpenPGP key file, without importing it."""
     return openpgp_fingerprints(Path(key_path).read_bytes())
-
-
-def trust_signing_key():
-    if is_dry_run():
-        dry(f"would add and locally sign the Rex package key {KEY_FINGERPRINT} if missing")
-        return True
-    if key_is_trusted():
-        success("Rex package signing key already trusted")
-        return True
-    with tempfile.TemporaryDirectory() as tmp:
-        key_path = Path(tmp) / "rex.asc"
-        result = run_cmd(["curl", "-fsSL", "-o", str(key_path), KEY_URL], check=False, capture_output=True)
-        if result.returncode != 0:
-            error(f"Could not download {KEY_URL}: {(result.stderr or '').strip()}")
-            return False
-        found = fingerprints_of(key_path)
-        if found != [KEY_FINGERPRINT]:
-            error(f"{KEY_URL} holds {found or 'no keys'}, expected only {KEY_FINGERPRINT}; not trusting it")
-            return False
-        for cmd in (
-            ["sudo", "pacman-key", "--add", str(key_path)],
-            ["sudo", "pacman-key", "--lsign-key", KEY_FINGERPRINT],
-        ):
-            result = run_cmd(cmd, check=False, capture_output=True)
-            if result.returncode != 0:
-                error(f"{' '.join(cmd)} failed: {(result.stderr or '').strip()}")
-                return False
-    success(f"Trusted Rex package signing key {KEY_FINGERPRINT}")
-    return True
-
-
-def configure_repo():
-    sudo_write_file(REPO_CONF_PATH, REPO_CONF)
-
-    if REPO_INCLUDE in PACMAN_CONF.read_text().splitlines():
-        success(f"{PACMAN_CONF} already includes {REPO_CONF_PATH}")
-    elif is_dry_run():
-        dry(f"would append '{REPO_INCLUDE}' to {PACMAN_CONF}")
-    else:
-        result = subprocess.run(
-            ["sudo", "tee", "-a", str(PACMAN_CONF)],
-            input=f"\n{REPO_INCLUDE}\n", text=True,
-            stdout=subprocess.DEVNULL, check=False,
-        )
-        if result.returncode != 0:
-            error(f"Could not add '{REPO_INCLUDE}' to {PACMAN_CONF}")
-            return False
-        success(f"Added '{REPO_INCLUDE}' to {PACMAN_CONF}")
-
-    # A new repo has no sync database until the next `pacman -Sy`. Sync
-    # only this repo, through a config that lists nothing else: a bare
-    # `pacman -Sy` would refresh every repo without upgrading, the
-    # partial-upgrade state Arch warns against. Later updates arrive with
-    # the regular `pacman -Syu`.
-    if REPO_DB_PATH.exists():
-        return True
-    if is_dry_run():
-        dry(f"would sync the [rex] database into {REPO_DB_PATH}")
-        return True
-    with tempfile.NamedTemporaryFile("w", suffix=".conf") as conf:
-        conf.write("[options]\nArchitecture = auto\n\n" + REPO_CONF)
-        conf.flush()
-        result = run_cmd(["sudo", "pacman", "--config", conf.name, "-Sy"], check=False, capture_output=True)
-    if result.returncode != 0:
-        error(f"Syncing the [rex] database failed: {(result.stderr or '').strip()}")
-        return False
-    success("Synced the [rex] package database")
-    return True
 
 
 def apt_sources_content(arch):
@@ -290,27 +200,17 @@ def enable_linger():
 def main():
     parse_dry_run()
 
-    if IS_ARCH:
-        info("Installing the Rex server...")
-        if not trust_signing_key():
-            return 1
-        if not configure_repo():
-            return 1
-        # pacman_repo: only ever from the [rex] repo configured above, whose
-        # key is pinned; never an AUR build that happens to share the name.
-        if not ensure_package("Rex", pacman="rex", pacman_repo="rex", command="rex"):
-            return 1
-    elif IS_DEBIAN:
-        info("Installing the Rex server from Superlogical's apt repository...")
-        if not configure_apt_repo():
-            return 1
-        # The pin written above makes apt choose Superlogical's rex over
-        # Ubuntu's unrelated Perl package of the same name.
-        if not ensure_package("Rex", apt="rex", command="rex"):
-            return 1
-    else:
-        info("Rex is only set up on Arch and Debian/Ubuntu so far; skipping")
+    if not IS_DEBIAN:
+        info("Rex is only set up on Debian/Ubuntu so far; skipping")
         return 0
+
+    info("Installing the Rex server from Superlogical's apt repository...")
+    if not configure_apt_repo():
+        return 1
+    # The pin written above makes apt choose Superlogical's rex over
+    # Ubuntu's unrelated Perl package of the same name.
+    if not ensure_package("Rex", apt="rex", command="rex"):
+        return 1
 
     tailscale = bool(get_remote_access_config().get("rex"))
     ok, changed = configure_tailscale_drop_in(tailscale)

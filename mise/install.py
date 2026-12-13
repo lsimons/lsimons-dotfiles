@@ -41,13 +41,10 @@ ENVIRONMENT_D_FILE = XDG_CONFIG_HOME / 'environment.d' / '10-mise-shims.conf'
 
 
 def install_mise():
-    # Arch ships `mise` in extra on x86_64 only; on aarch64 `mise-bin`
-    # comes from the AUR. ensure_package checks both names against the
-    # configured repos before it would reach for a source build. On
-    # Debian/Ubuntu the package comes from mise's own apt repository,
+    # On Debian/Ubuntu the package comes from mise's own apt repository,
     # which script/install.py's bootstrap configures.
     return ensure_package(
-        'mise', brew='mise', pacman='mise', aur='mise-bin', apt='mise', command='mise'
+        'mise', brew='mise', apt='mise', command='mise'
     )
 
 

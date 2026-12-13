@@ -81,7 +81,8 @@ def ai_key_paths(ai_key_name):
 
 # --- Platform detection -------------------------------------------------
 #
-# These dotfiles target macOS, Arch-based Linux and Debian-based Linux.
+# These dotfiles target macOS and Debian-based Linux (Ubuntu, also under
+# WSL2). Native Windows has its own PowerShell bootstrap in windows/.
 # Topics declare which platforms they support in a `platforms.txt` file
 # next to their `install.py`; see script/install.py. Within an installer,
 # use `ensure_package()` rather than branching on these flags directly —
@@ -99,9 +100,9 @@ PLATFORM = "macos" if IS_MACOS else "linux" if IS_LINUX else SYSTEM.lower()
 def _linux_distro_ids(os_release=Path("/etc/os-release")):
     """Return the set of distro identifiers from /etc/os-release.
 
-    Includes both ``ID`` and every entry of ``ID_LIKE``, so Arch
-    derivatives (EndeavourOS, Manjaro, Arch Linux ARM) all
-    report "arch". Returns an empty set off Linux or when the file is
+    Includes both ``ID`` and every entry of ``ID_LIKE``, so Debian
+    derivatives (Ubuntu, Pop!_OS, Linux Mint) all report "debian" or
+    "ubuntu". Returns an empty set off Linux or when the file is
     missing (some containers).
     """
     ids = set()
@@ -118,11 +119,6 @@ def _linux_distro_ids(os_release=Path("/etc/os-release")):
 
 
 LINUX_DISTRO_IDS = _linux_distro_ids() if IS_LINUX else set()
-
-# True on Arch and its derivatives, i.e. wherever pacman/yay are the
-# right package managers. Note this is False on the Ubuntu CI runner,
-# which is why every installer must stay dry-run-safe there.
-IS_ARCH = IS_LINUX and "arch" in LINUX_DISTRO_IDS
 
 # True on Debian and its derivatives (Ubuntu), i.e. wherever apt is the
 # package manager. The CI runner is Ubuntu, so dry-run there exercises the
@@ -247,10 +243,8 @@ def run_cmd(cmd, check=True, capture_output=False, env=None, shell=False, cwd=No
 def command_exists(cmd):
     """Check if a command exists in PATH.
 
-    Uses shutil.which rather than shelling out to which(1): Arch does not
-    ship a `which` binary at all (it is a separate `which` package that
-    a minimal install lacks), so the subprocess form raised
-    FileNotFoundError for every probe on Linux.
+    Uses shutil.which rather than shelling out to which(1), which a
+    minimal Linux install may lack entirely.
 
     In dry-run mode, reports commands as absent so installers exercise
     their installation paths without running anything.
@@ -357,106 +351,6 @@ def brew_uninstall(package):
         return False
 
 
-def pacman_is_installed(package):
-    """Check whether an Arch package is installed locally.
-
-    In dry-run mode, reports packages as absent so the install path is
-    exercised without changing the system.
-    """
-    if _DRY_RUN:
-        dry(f"probe pacman package '{package}' as absent")
-        return False
-    result = subprocess.run(["pacman", "-Qi", package], capture_output=True, check=False)
-    return result.returncode == 0
-
-
-def pacman_repo_of(package):
-    """Return the repository holding `package`, or None if no repo has it.
-
-    Some setups configure a binary repo (such as `[chaotic-aur]`)
-    alongside core/extra, so a nominally-AUR package may resolve here
-    and never need a yay build.
-    """
-    if _DRY_RUN:
-        dry(f"probe pacman repos for '{package}' as absent")
-        return None
-    result = subprocess.run(
-        ["pacman", "-Si", package], capture_output=True, text=True, check=False
-    )
-    if result.returncode != 0:
-        return None
-    # `pacman -Si` prints one block per repo carrying the name, in
-    # pacman.conf order, each starting with "Repository : <name>". The
-    # first is the one pacman itself would install from.
-    for line in (result.stdout or "").splitlines():
-        key, separator, value = line.partition(":")
-        if separator and key.strip() == "Repository":
-            return value.strip()
-    return None
-
-
-def pacman_install(target):
-    """Install a fully qualified ``<repo>/<package>`` pacman target.
-
-    The repo prefix is not cosmetic. A repository may set `Usage` in
-    pacman.conf to something that excludes `Install` (`Usage = Sync`):
-    then `pacman -S 1password` fails with "target not found" even though
-    `pacman -Si 1password` describes the package, while
-    `pacman -S <repo>/1password` installs it. Passing a bare name would
-    make every package in such a repo look absent and fall through to an
-    AUR source build.
-
-    `--needed` makes this idempotent and `--noconfirm` keeps pacman from
-    prompting; `sudo` may still ask for a password once per session, the
-    same way a Homebrew cask does on macOS.
-
-    Returns True on success, False on failure.
-    """
-    if _DRY_RUN:
-        dry(f"would pacman -S {target}")
-        return True
-    try:
-        subprocess.run(
-            ["sudo", "pacman", "-S", "--needed", "--noconfirm", target], check=True
-        )
-        return True
-    except (subprocess.CalledProcessError, FileNotFoundError):
-        return False
-
-
-def aur_has(package):
-    """Check whether yay can resolve `package` at all (repos or AUR)."""
-    result = subprocess.run(["yay", "-Si", package], capture_output=True, check=False)
-    return result.returncode == 0
-
-
-def aur_install(package):
-    """Install a package with yay, which covers both the AUR and the repos.
-
-    Returns True on success, False on failure.
-    """
-    if _DRY_RUN:
-        dry(f"would yay -S {package}")
-        return True
-    if not command_exists("yay"):
-        error(f"yay not found; cannot install AUR package {package}")
-        return False
-    # Resolve the name first. Without this, a package that simply does not
-    # exist under this name reaches yay as a build request and reports it
-    # as a build failure, which reads as "it broke" rather than "there is
-    # no such package".
-    if not aur_has(package):
-        error(f"No AUR or repository package named {package}")
-        return False
-    try:
-        subprocess.run(
-            ["yay", "-S", "--needed", "--noconfirm", package], check=True
-        )
-        return True
-    except subprocess.CalledProcessError:
-        return False
-
-
 def apt_is_installed(package):
     """Check whether a Debian package is installed locally.
 
@@ -556,53 +450,11 @@ def _mise_install(tool):
     return mise_use(tool)
 
 
-def _linux_install(pacman=None, aur=None, pacman_repo=None):
-    """Install an Arch package, preferring a repo copy over an AUR build.
-
-    Both candidate names are checked against the repos first: a binary
-    repo may ship a prebuilt copy of a nominally-AUR package, and taking
-    one of those beats spending minutes on a source build.
-
-    `pacman_repo` names the one repository `pacman` must come from (one
-    whose signing key a topic pinned, such as [rex]). Then a copy in any
-    other repo, or an AUR build under the same name, is refused rather
-    than silently installed in its place.
-    """
-    if pacman_repo:
-        if _DRY_RUN:
-            dry(f"would pacman -S {pacman_repo}/{pacman} (and refuse any other source)")
-            return True
-        repo = pacman_repo_of(pacman)
-        if repo != pacman_repo:
-            error(
-                f"{pacman} must come from the [{pacman_repo}] repository, "
-                f"but pacman resolves it to {repo or 'no repository'}; not installing it"
-            )
-            return False
-        return pacman_install(f"{repo}/{pacman}")
-    for name in (pacman, aur):
-        if not name:
-            continue
-        repo = pacman_repo_of(name)
-        if repo:
-            return pacman_install(f"{repo}/{name}")
-    if aur:
-        return aur_install(aur)
-    if pacman:
-        # In no configured repo, and no separate AUR name was given. yay
-        # can still find it in the AUR under the same name.
-        return aur_install(pacman)
-    return False
-
-
 def ensure_package(
     label,
     *,
     brew=None,
     cask=False,
-    pacman=None,
-    pacman_repo=None,
-    aur=None,
     apt=None,
     snap=None,
     snap_classic=False,
@@ -617,8 +469,8 @@ def ensure_package(
     `command` (a binary on PATH), `macos_app` (an /Applications bundle,
     macOS only), then the platform's own package database.
 
-    Package names are per-platform: `brew`/`cask` for macOS, `pacman`/`aur`
-    for Arch, `apt` for Debian and Ubuntu. `snap` (with `snap_classic` for
+    Package names are per-platform: `brew`/`cask` for macOS, `apt` for
+    Debian and Ubuntu. `snap` (with `snap_classic` for
     classic confinement) is Debian/Ubuntu's choice when there is no `apt`
     name: for desktop apps whose vendor publishes a snap and nothing for
     apt. `mise` names a tool in the mise
@@ -627,8 +479,7 @@ def ensure_package(
     carries few developer CLIs and old versions of those. A platform with
     neither has no package for `label`; that is an error unless `optional`
     is set, which downgrades it to a warning so a mostly-portable topic can
-    still install its config. `pacman_repo` pins `pacman` to one repository
-    with no AUR fallback (see `_linux_install`).
+    still install its config.
 
     Returns True when the package is present afterwards.
     """
@@ -645,15 +496,6 @@ def ensure_package(
             return True
         info(f"Installing {label} via Homebrew...")
         installed = brew_install(brew, cask=cask)
-    elif IS_ARCH and (pacman or aur):
-        if pacman and pacman_is_installed(pacman):
-            success(f"{label} already installed")
-            return True
-        if aur and pacman_is_installed(aur):
-            success(f"{label} already installed")
-            return True
-        info(f"Installing {label} via pacman/yay...")
-        installed = _linux_install(pacman=pacman, aur=aur, pacman_repo=pacman_repo)
     elif IS_DEBIAN and apt:
         if apt_is_installed(apt):
             success(f"{label} already installed")
@@ -687,8 +529,6 @@ def _package_manager_name():
     """The package manager `ensure_package` would use here, for messages."""
     if IS_MACOS:
         return "Homebrew"
-    if IS_ARCH:
-        return "pacman/yay"
     if IS_DEBIAN:
         return "apt"
     return PLATFORM
@@ -936,7 +776,7 @@ def parse_ufw_rule(line):
 
     Handles the simple form (`ufw allow 22/tcp comment 'ssh'`) and the
     full form (`ufw allow in on tailscale0 from 100.64.0.0/10 to any
-    port 5900 proto tcp comment 'wayvnc'`). `args` is the rule as ufw
+    port 5900 proto tcp comment 'example'`). `args` is the rule as ufw
     printed it, minus the leading `ufw` and the comment, ready for
     `ufw delete`, which matches rules without looking at comments.
     """
@@ -1095,7 +935,7 @@ def ufw_remove_stale(port, proto, comment, from_cidr=None, interface=None, wante
 def get_remote_access_config():
     """This machine's `remoteAccess` block, or {} when it has none.
 
-    Hosting SSH or a wayvnc desktop is opt-in per machine; see
+    Hosting SSH or a Rex server is opt-in per machine; see
     'Machine-Specific Configuration' in README.md for the keys.
     """
     config, _ = get_machine_config()

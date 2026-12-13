@@ -2,13 +2,11 @@
 """Installation script for Tailscale.
 
 Tailscale is the private network the remote-access topics rely on: the
-`sshd/` and `wayvnc/` hosts bind or firewall to the tailnet, and every
+`sshd/` and `rex/` hosts firewall to or serve on the tailnet, and every
 other machine is a client. So it installs everywhere there is a package:
 
 * macOS: the Tailscale app from Homebrew (the `tailscale-app` cask), which
   bundles the daemon and the menu-bar UI;
-* Arch: the `tailscale` package, with `tailscaled` enabled as a system
-  service;
 * Debian/Ubuntu: the `tailscale` package from Tailscale's own apt
   repository, which `script/install.py`'s bootstrap configures (Ubuntu's
   archive has no Tailscale). The package enables `tailscaled` itself.
@@ -22,7 +20,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'script'))
 from helpers import (
-    IS_ARCH,
     command_exists,
     ensure_package,
     info,
@@ -30,11 +27,8 @@ from helpers import (
     parse_dry_run,
     run_cmd,
     success,
-    systemctl_enable,
     warn,
 )
-
-DAEMON_UNIT = "tailscaled"
 
 
 def install_tailscale():
@@ -43,7 +37,6 @@ def install_tailscale():
         brew="tailscale-app",
         cask=True,
         macos_app="Tailscale",
-        pacman="tailscale",
         apt="tailscale",
         command="tailscale",
         optional=True,
@@ -70,9 +63,6 @@ def main():
     info("Installing Tailscale...")
 
     if not install_tailscale():
-        return 1
-
-    if IS_ARCH and not systemctl_enable(DAEMON_UNIT):
         return 1
 
     report_login_state()

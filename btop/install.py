@@ -12,7 +12,7 @@ def main():
     parse_dry_run()
     info("Installing btop...")
 
-    if not ensure_package("btop", brew="btop", pacman="btop", apt="btop", command="btop"):
+    if not ensure_package("btop", brew="btop", apt="btop", command="btop"):
         return 1
     return 0
 

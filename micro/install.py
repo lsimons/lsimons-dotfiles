@@ -17,7 +17,7 @@ def main():
 
     info("Installing micro...")
 
-    if not ensure_package("micro", brew="micro", pacman="micro", apt="micro", command="micro"):
+    if not ensure_package("micro", brew="micro", apt="micro", command="micro"):
         return 1
     return 0
 

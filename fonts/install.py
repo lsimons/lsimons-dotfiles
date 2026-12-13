@@ -24,20 +24,17 @@ from helpers import (
     verify_sha256,
 )
 
-# (label, brew cask, pacman package, apt package, optional). Arch splits
-# and renames these: Homebrew's font-lilex + font-lilex-nerd-font are one
-# ttf-lilex-nerd package, and there is no aarch64 build of Iosevka in the
-# repos, so it is left to fontconfig's fallbacks rather than failing the
-# run. Debian/Ubuntu package Iosevka (fonts-iosevka, universe) but not
-# Lilex at all, which makes Lilex optional too; the Nerd Font variant,
+# (label, brew cask, apt package, optional). Debian/Ubuntu package
+# Iosevka (fonts-iosevka, universe) but not Lilex at all, which makes
+# Lilex optional; the Nerd Font variant,
 # the one the Ghostty and Zed configs use, comes from the Nerd Fonts
 # release there instead (see install_lilex_nerd_font).
 FONTS = [
-    ("Cascadia Code", "font-cascadia-code", "ttf-cascadia-code", "fonts-cascadia-code", False),
-    ("Iosevka", "font-iosevka", "otf-iosevka", "fonts-iosevka", True),
-    ("JetBrains Mono", "font-jetbrains-mono", "ttf-jetbrains-mono", "fonts-jetbrains-mono", False),
-    ("Lilex", "font-lilex", "ttf-lilex-nerd", None, True),
-    ("Lilex Nerd Font", "font-lilex-nerd-font", "ttf-lilex-nerd", None, True),
+    ("Cascadia Code", "font-cascadia-code", "fonts-cascadia-code", False),
+    ("Iosevka", "font-iosevka", "fonts-iosevka", True),
+    ("JetBrains Mono", "font-jetbrains-mono", "fonts-jetbrains-mono", False),
+    ("Lilex", "font-lilex", None, True),
+    ("Lilex Nerd Font", "font-lilex-nerd-font", None, True),
 ]
 RELEASE_FONT = "Lilex Nerd Font"
 
@@ -122,14 +119,14 @@ def main():
     parse_dry_run()
     info("Installing fonts...")
 
-    for label, brew, pacman, apt, optional in FONTS:
+    for label, brew, apt, optional in FONTS:
         if IS_DEBIAN and label == RELEASE_FONT:
             if not install_lilex_nerd_font():
                 error(f"Failed to install {label}")
                 return 1
             continue
         if not ensure_package(
-            label, brew=brew, cask=True, pacman=pacman, apt=apt, optional=optional
+            label, brew=brew, cask=True, apt=apt, optional=optional
         ):
             error(f"Failed to install {label}")
             return 1

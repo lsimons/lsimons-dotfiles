@@ -5,7 +5,7 @@
 > draft until the owner has read it.
 
 ## System
-Personal dotfiles for one owner's workstations: macOS, Arch-based Linux, Ubuntu (also under WSL2),
+Personal dotfiles for one owner's workstations: macOS, Ubuntu (also under WSL2),
 plus a PowerShell bootstrap for Windows (`windows/`). Python installers (`script/install.py`, `*/install.py`) run
 as the owner, use sudo for system files, download and run upstream installers, and write shell rc files,
 SSH/1Password/git signing config and coding-agent configs and permissions. The repository is public on GitHub;
@@ -32,7 +32,7 @@ Deployment facts:
 
 ## Principals
 - P1 Network attacker or compromised upstream: anyone who can alter what an installer downloads (vendor
-  install scripts fetched with curl or Invoke-RestMethod, apt keys and repositories, Homebrew/AUR/mise/npm
+  install scripts fetched with curl or Invoke-RestMethod, apt keys and repositories, Homebrew/mise/npm
   packages, container base images, git clones). Controls: bytes of downloaded scripts, keys, packages and
   images. Trusted for: nothing.
 - P2 Untrusted repository content: files, issues, PR text and `mise.toml`/`.mise.toml` in a repository that
@@ -113,12 +113,12 @@ Deployment facts:
   `claude-docker/sync-image/Dockerfile`
 - reached by: P1, P3 (through merged changes), P5
 - input: vendor install scripts piped to a shell (Homebrew, Claude Code, Oh My Zsh, Scoop, Claude Code for
-  Windows), apt signing keys and repositories, AUR/Homebrew/mise/npm packages, base images, git clones
+  Windows), apt signing keys and repositories, Homebrew/mise/npm packages, base images, git clones
 - invariants:
   - I1 Every vendor apt repository is written with `signed-by=` its own keyring, never a global trusted key.
     Enforced: `script/install.py` `APT_REPOS`, `ensure_apt_repo`.
   - I2 The Rex package key is trusted only when the downloaded key has exactly the pinned fingerprint.
-    Enforced: `rex/install.py` `KEY_FINGERPRINT`, `fingerprints_of`, `trust_signing_key`.
+    Enforced: `rex/install.py` `KEY_FINGERPRINT`, `fingerprints_of`, `configure_apt_repo`.
   - I3 Dev tools are exact-pinned, locked, and subject to a 7-day minimum release age.
     Enforced: `.mise.toml` `[settings] minimum_release_age`, `lockfile = true`, `[tools]`; `mise.lock`.
   - I4 Container base images are pinned by digest. Enforced: `claude-docker/image/Dockerfile`
@@ -149,11 +149,10 @@ Deployment facts:
     exists; the snippet is in place and `sshd -T` confirms it before the server is left running, else
     the server is stopped. `authorized_keys` is 0600; its marked block holds exactly the config's
     `auth: true` keys, and lines outside it are kept unless they hold a key the config lists. Turning
-    `remoteAccess.sshd`/`wayvnc` off or narrowing `allowFrom` stops the units and deletes the topic's
+    `remoteAccess.sshd` off or narrowing `allowFrom` stops the units and deletes the topic's
     older ufw rules. Enforced: `sshd/install.py` `HARDENING`, `configure_linux`, `verify_hardening`,
-    `render_authorized_keys`, `teardown`; `wayvnc/install.py` `teardown`; `script/helpers.py`
-    `ufw_remove_stale`; port 22 in ufw limited by `ufw_allow(..., from_cidr=...)`, 5900 by
-    `ufw_allow(..., interface="tailscale0")`.
+    `render_authorized_keys`, `teardown`; `script/helpers.py` `ufw_remove_stale`; port 22 in ufw
+    limited by `ufw_allow(..., from_cidr=...)`.
   - I9 The WSL 1Password agent bridge socket is mode 0600 in a 0700 directory.
     Enforced: `1password/install.py` `render_bridge_script`.
   - I10 The 1Password SSH agent config lists only keys marked `auth: true` for this machine.

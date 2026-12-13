@@ -64,7 +64,6 @@
     { "root": "topgrade/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "uv/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "vivaldi/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
-    { "root": "wayvnc/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "zed/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "zsh/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] }
   ]

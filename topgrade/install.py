@@ -12,9 +12,8 @@ def main():
     parse_dry_run()
     info("Installing topgrade...")
 
-    # No Arch repo carries topgrade; it is an AUR build.
     if not ensure_package(
-        'topgrade', brew='topgrade', aur='topgrade', mise='topgrade', command='topgrade'
+        'topgrade', brew='topgrade', mise='topgrade', command='topgrade'
     ):
         return 1
 

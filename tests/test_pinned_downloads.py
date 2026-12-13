@@ -178,31 +178,6 @@ class PinnedCheckoutTests(unittest.TestCase):
         self.assertFalse(self.checkout(self.commits[0]))
 
 
-class PacmanRepoPinTests(unittest.TestCase):
-    """A package pinned to a signed repo never falls back to the AUR."""
-
-    def test_refuses_when_the_package_resolves_elsewhere(self):
-        with mock.patch.object(helpers, "pacman_repo_of", return_value=None), mock.patch.object(
-            helpers, "aur_install"
-        ) as aur, mock.patch.object(helpers, "pacman_install") as pacman, mock.patch.object(
-            helpers, "error"
-        ):
-            self.assertFalse(helpers._linux_install(pacman="rex", pacman_repo="rex"))
-        aur.assert_not_called()
-        pacman.assert_not_called()
-
-    def test_installs_from_the_pinned_repo(self):
-        with mock.patch.object(helpers, "pacman_repo_of", return_value="rex"), mock.patch.object(
-            helpers, "pacman_install", return_value=True
-        ) as pacman:
-            self.assertTrue(helpers._linux_install(pacman="rex", pacman_repo="rex"))
-        pacman.assert_called_once_with("rex/rex")
-
-    def test_rex_installer_pins_its_repo(self):
-        source = (REPO_ROOT / "rex" / "install.py").read_text()
-        self.assertIn('pacman_repo="rex"', source)
-
-
 class ClaudeCodeTests(unittest.TestCase):
     def gpg(self, verify_stdout, verify_rc=0):
         def run(cmd, **kwargs):
@@ -379,8 +354,8 @@ class TerraformSignatureTests(unittest.TestCase):
 
     def enable(self, fingerprints):
         with mock.patch.object(terraform, "tfenv_root", return_value=self.tmp), mock.patch.object(
-            terraform, "IS_ARCH", False
-        ), mock.patch.object(terraform, "is_dry_run", return_value=False), mock.patch.object(
+            terraform, "is_dry_run", return_value=False
+        ), mock.patch.object(
             helpers, "openpgp_fingerprints", return_value=fingerprints
         ), mock.patch.object(terraform, "success"), mock.patch.object(helpers, "error"):
             return terraform.enable_signature_check()
@@ -393,25 +368,9 @@ class TerraformSignatureTests(unittest.TestCase):
         self.assertFalse(self.enable(["0" * 40]))
         self.assertFalse((self.tmp / "use-gpgv").exists())
 
-    def enable_without_bundled_key(self, fingerprints):
+    def test_refuses_when_tfenv_ships_no_key(self):
         (self.tmp / "share" / "hashicorp-keys.pgp").unlink()
-        dearmored = mock.Mock(returncode=0, stdout=b"binary key", stderr=b"")
-        with mock.patch.object(terraform, "fetch_hashicorp_key", return_value=b"armored"), \
-                mock.patch.object(terraform.subprocess, "run", return_value=dearmored), \
-                mock.patch.object(terraform, "info"):
-            return self.enable(fingerprints)
-
-    def test_fetches_hashicorps_key_when_tfenv_ships_none(self):
-        self.assertTrue(self.enable_without_bundled_key([terraform.HASHICORP_KEY_FINGERPRINT]))
-        keyring = self.tmp / terraform.FETCHED_KEYRING_NAME
-        self.assertEqual(keyring.read_bytes(), b"binary key")
-        marker = (self.tmp / "use-gpgv").read_text()
-        self.assertIn(f"binary: gpgv --keyring {keyring}\n", marker)
-        self.assertNotIn("trust-tfenv", marker)
-
-    def test_refuses_a_fetched_key_that_is_not_hashicorps(self):
-        self.assertFalse(self.enable_without_bundled_key(["0" * 40]))
-        self.assertFalse((self.tmp / terraform.FETCHED_KEYRING_NAME).exists())
+        self.assertFalse(self.enable([terraform.HASHICORP_KEY_FINGERPRINT]))
         self.assertFalse((self.tmp / "use-gpgv").exists())
 
     def test_terraform_version_is_pinned(self):

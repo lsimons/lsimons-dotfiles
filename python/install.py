@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Install Python.
 
-Installs the distribution's Python (Homebrew's python@3 on macOS, pacman's
-python on Arch) so other native packages that depend on it keep working.
+Installs the distribution's Python (Homebrew's python@3 on macOS, apt's
+python3 on Debian/Ubuntu) so other native packages that depend on it keep working.
 Then installs Python via mise so mise shims take precedence in interactive
 shells, giving the user the mise-managed version.
 """
@@ -26,7 +26,7 @@ from helpers import (
 
 def install_system_python():
     return ensure_package(
-        'System Python', brew='python@3', pacman='python', apt='python3'
+        'System Python', brew='python@3', apt='python3'
     )
 
 

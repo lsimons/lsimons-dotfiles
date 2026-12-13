@@ -3,12 +3,12 @@
 Installation script for lsimons-dotfiles
 This script is safe to run multiple times (idempotent)
 
-Supports macOS, Arch-based Linux and Debian-based Linux
+Supports macOS and Debian-based Linux
 (Ubuntu, including under WSL2).
 
 Steps:
 1. Bootstrap the platform package manager and a modern Python
-   (Homebrew + python@3 on macOS; pacman prerequisites + yay on Arch;
+   (Homebrew + python@3 on macOS;
    apt prerequisites + the vendor apt repositories on Debian/Ubuntu)
 2. Create ~/.dotfiles symlink
 3. Setup XDG directories
@@ -63,7 +63,6 @@ if sys.version_info < MIN_PYTHON:
     else:
         _hint = (
             "Install a newer Python first, then re-run this script:\n"
-            "  sudo pacman -S python              # Arch\n"
             "  sudo apt-get install -y python3    # Debian/Ubuntu\n"
         )
     sys.stderr.write(
@@ -77,7 +76,6 @@ if sys.version_info < MIN_PYTHON:
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from helpers import (
     HOST_PLATFORMS,
-    IS_ARCH,
     IS_DEBIAN,
     IS_LINUX,
     IS_MACOS,
@@ -155,7 +153,7 @@ def run_command(cmd, check=True, capture_output=False, shell=False):
 
 
 def check_platform():
-    """Verify we're on a supported platform: macOS, Arch- or Debian-based Linux.
+    """Verify we're on a supported platform: macOS or Debian-based Linux.
 
     Anything else still installs — the config-only topics are portable —
     but the package-installing ones have no package manager to reach for,
@@ -165,16 +163,13 @@ def check_platform():
         success("Running on macOS")
         return
     if IS_LINUX:
-        if IS_ARCH:
-            success("Running on Arch-based Linux")
-            return
         if IS_DEBIAN:
             success("Running on Debian-based Linux" + (" under WSL" if IS_WSL else ""))
             return
-        warn("This is Linux, but neither an Arch nor a Debian derivative")
-        warn("Topics that install packages expect pacman/yay or apt and will fail")
+        warn("This is Linux, but not a Debian derivative")
+        warn("Topics that install packages expect apt and will fail")
     else:
-        warn("These dotfiles target macOS and Arch- or Debian-based Linux")
+        warn("These dotfiles target macOS and Debian-based Linux")
         warn(f"Detected: {platform.system()}")
 
     if is_dry_run():
@@ -314,12 +309,8 @@ def get_homebrew_python():
     return str(Path(result.stdout.strip()) / 'bin' / 'python3')
 
 
-# Packages every Arch install needs before the first topic installer runs:
-# base-devel and git are what yay needs to build anything from the AUR, and
-# python is the interpreter the topic installers run under.
-ARCH_BOOTSTRAP_PACKAGES = ['base-devel', 'git', 'python']
-
-# The Debian/Ubuntu equivalent. build-essential and git are what mise's
+# Packages every Debian/Ubuntu install needs before the first topic
+# installer runs. build-essential and git are what mise's
 # cargo/pipx-style backends need to build anything; curl, ca-certificates
 # and gnupg fetch and verify the vendor repository keys below; unzip is
 # what tfenv (and other release-tarball tools) unpack with, and Ubuntu's
@@ -331,8 +322,7 @@ DEBIAN_BOOTSTRAP_PACKAGES = [
 # Third-party apt repositories the topics rely on. Ubuntu's own archive
 # carries no mise and no 1Password CLI, and its gh is a year stale, so
 # these come from the vendors' repositories, each pinned to the vendor's
-# signing key. Adding them is the Debian analogue of installing yay: it is
-# what puts the rest of the packages within reach of `ensure_package`.
+# signing key. Adding them is what puts the rest of the packages within reach of `ensure_package`.
 #
 # `source` is formatted with the dpkg architecture and the keyring path,
 # and `source` and `key_url` with the release's `distro` (ubuntu, debian)
@@ -461,20 +451,11 @@ def apt_release(os_release=Path('/etc/os-release')):
     return {'distro': fields.get('ID', ''), 'codename': fields.get('VERSION_CODENAME', '')}
 
 
-def pacman_has(package):
-    """True if `package` is installed locally (pacman -Qi)."""
-    result = run_command(
-        ['pacman', '-Qi', package], check=False, capture_output=True
-    )
-    return result.returncode == 0
-
-
 def bootstrap_linux():
     """Install the distro's package prerequisites and its catch-all installer.
 
     Unlike the macOS bootstrap this cannot install its own package
-    manager: pacman or apt comes with the distro. Arch gets its build
-    prerequisites plus yay for the AUR; Debian/Ubuntu gets its build
+    manager: apt comes with the distro. Debian/Ubuntu gets its build
     prerequisites plus the vendor apt repositories for mise, GitHub CLI
     and 1Password, mise being what installs most CLI tools there. Any
     other Linux is a warning rather than a failure — config-only topics
@@ -483,45 +464,10 @@ def bootstrap_linux():
     if is_dry_run():
         dry("assume package prerequisites and repositories are in place; skipping bootstrap")
         return True
-    if IS_ARCH:
-        return bootstrap_arch()
     if IS_DEBIAN:
         return bootstrap_debian()
-    warn("Neither pacman nor apt found; skipping the Linux package bootstrap")
+    warn("Not a Debian derivative; skipping the Linux package bootstrap")
     warn("Topics that install packages will fail on this system")
-    return True
-
-
-def bootstrap_arch():
-    """Install the pacman prerequisites and yay, the AUR helper."""
-    info("Checking Arch package prerequisites...")
-
-    missing = [pkg for pkg in ARCH_BOOTSTRAP_PACKAGES if not pacman_has(pkg)]
-    if missing:
-        info(f"Installing prerequisites: {', '.join(missing)}")
-        try:
-            run_command(
-                ['sudo', 'pacman', '-S', '--needed', '--noconfirm', *missing]
-            )
-        except subprocess.CalledProcessError:
-            error("Failed to install Arch prerequisites")
-            return False
-        success("Arch prerequisites installed")
-    else:
-        success("Arch prerequisites already installed")
-
-    if shutil.which('yay') is not None:
-        success("yay already installed")
-        return True
-
-    info("Installing yay (AUR helper)...")
-    try:
-        run_command(['sudo', 'pacman', '-S', '--needed', '--noconfirm', 'yay'])
-        success("yay installed")
-    except subprocess.CalledProcessError:
-        warn("Could not install yay from a configured repository")
-        warn("AUR-only packages will fail; see https://github.com/Jguer/yay")
-
     return True
 
 
@@ -690,8 +636,7 @@ def bootstrap_platform():
     if IS_LINUX:
         if not bootstrap_linux():
             return None
-        # pacman's `python` is current (Arch is a rolling release), Ubuntu
-        # 24.04's 3.12 clears the guard at the top of this file, and that
+        # Ubuntu 24.04's 3.12 clears the guard at the top of this file, and that
         # guard has already vetted this interpreter, so there is nothing to
         # install a newer one *for*.
         return sys.executable
