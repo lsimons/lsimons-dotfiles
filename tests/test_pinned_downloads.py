@@ -393,6 +393,27 @@ class TerraformSignatureTests(unittest.TestCase):
         self.assertFalse(self.enable(["0" * 40]))
         self.assertFalse((self.tmp / "use-gpgv").exists())
 
+    def enable_without_bundled_key(self, fingerprints):
+        (self.tmp / "share" / "hashicorp-keys.pgp").unlink()
+        dearmored = mock.Mock(returncode=0, stdout=b"binary key", stderr=b"")
+        with mock.patch.object(terraform, "fetch_hashicorp_key", return_value=b"armored"), \
+                mock.patch.object(terraform.subprocess, "run", return_value=dearmored), \
+                mock.patch.object(terraform, "info"):
+            return self.enable(fingerprints)
+
+    def test_fetches_hashicorps_key_when_tfenv_ships_none(self):
+        self.assertTrue(self.enable_without_bundled_key([terraform.HASHICORP_KEY_FINGERPRINT]))
+        keyring = self.tmp / terraform.FETCHED_KEYRING_NAME
+        self.assertEqual(keyring.read_bytes(), b"binary key")
+        marker = (self.tmp / "use-gpgv").read_text()
+        self.assertIn(f"binary: gpgv --keyring {keyring}\n", marker)
+        self.assertNotIn("trust-tfenv", marker)
+
+    def test_refuses_a_fetched_key_that_is_not_hashicorps(self):
+        self.assertFalse(self.enable_without_bundled_key(["0" * 40]))
+        self.assertFalse((self.tmp / terraform.FETCHED_KEYRING_NAME).exists())
+        self.assertFalse((self.tmp / "use-gpgv").exists())
+
     def test_terraform_version_is_pinned(self):
         self.assertRegex(terraform.TERRAFORM_VERSION, r"^\d+\.\d+\.\d+$")
 

@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'script'))
@@ -55,6 +56,23 @@ USE_GPGV_CONTENT = (
     '# Written by lsimons-dotfiles (terraform/install.py).\n'
     'trust-tfenv: yes\n'
 )
+
+# The Arch `tfenv` package does not ship tfenv's share/ directory, so
+# there is no bundled key to trust. Then this installer fetches
+# HashiCorp's key itself, checks the same fingerprint, stores it in
+# TFENV_CONFIG_DIR and points tfenv's gpgv at it with a `binary:` line.
+# tfenv expands that line unquoted, so the keyring path must not contain
+# whitespace.
+HASHICORP_KEY_URL = 'https://www.hashicorp.com/.well-known/pgp-key.txt'
+FETCHED_KEYRING_NAME = 'hashicorp-keys.gpg'
+FETCH_USER_AGENT = 'lsimons-dotfiles (+https://github.com/lsimons/lsimons-dotfiles)'
+
+
+def use_gpgv_content_for_keyring(keyring):
+    return (
+        '# Written by lsimons-dotfiles (terraform/install.py).\n'
+        f'binary: gpgv --keyring {keyring}\n'
+    )
 
 
 def ensure_tfenv_group_membership():
@@ -145,21 +163,60 @@ def enable_signature_check():
     if root is None:
         error("Could not find tfenv's install directory to check its HashiCorp key")
         return False
-    key_path = root / 'share' / 'hashicorp-keys.pgp'
-    if not key_path.is_file():
-        error(f"{key_path} is missing; tfenv cannot check Terraform's signatures")
-        return False
-    if not verify_fingerprints(key_path.read_bytes(), [HASHICORP_KEY_FINGERPRINT], str(key_path)):
-        return False
     config_dir = Path(ARCH_TFENV_CONFIG_DIR) if IS_ARCH else root
+    key_path = root / 'share' / 'hashicorp-keys.pgp'
+    if key_path.is_file():
+        if not verify_fingerprints(
+            key_path.read_bytes(), [HASHICORP_KEY_FINGERPRINT], str(key_path)
+        ):
+            return False
+        content = USE_GPGV_CONTENT
+    else:
+        info(f"{key_path} is missing; fetching HashiCorp's key from {HASHICORP_KEY_URL}")
+        keyring = store_hashicorp_key(config_dir)
+        if keyring is None:
+            return False
+        content = use_gpgv_content_for_keyring(keyring)
     marker = config_dir / 'use-gpgv'
-    if marker.is_file() and marker.read_text() == USE_GPGV_CONTENT:
+    if marker.is_file() and marker.read_text() == content:
         success(f"tfenv already verifies Terraform signatures ({marker})")
         return True
     config_dir.mkdir(parents=True, exist_ok=True)
-    marker.write_text(USE_GPGV_CONTENT)
+    marker.write_text(content)
     success(f"tfenv now verifies Terraform signatures ({marker})")
     return True
+
+
+def fetch_hashicorp_key():
+    request = urllib.request.Request(HASHICORP_KEY_URL, headers={'User-Agent': FETCH_USER_AGENT})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return response.read()
+
+
+def store_hashicorp_key(config_dir):
+    """Fetch, check and store HashiCorp's key as a gpgv keyring.
+
+    Returns the keyring path, or None if any step failed.
+    """
+    keyring = config_dir / FETCHED_KEYRING_NAME
+    if any(c.isspace() for c in str(keyring)):
+        error(f"{keyring} contains whitespace; tfenv cannot pass it to gpgv")
+        return None
+    try:
+        key = fetch_hashicorp_key()
+    except OSError as exc:
+        error(f"Could not download {HASHICORP_KEY_URL}: {exc}")
+        return None
+    if not verify_fingerprints(key, [HASHICORP_KEY_FINGERPRINT], HASHICORP_KEY_URL):
+        return None
+    # gpgv reads binary keyrings only.
+    result = subprocess.run(['gpg', '--dearmor'], input=key, capture_output=True, check=False)
+    if result.returncode != 0:
+        error(f"Could not dearmor HashiCorp's key: {result.stderr.decode(errors='replace').strip()}")
+        return None
+    config_dir.mkdir(parents=True, exist_ok=True)
+    keyring.write_bytes(result.stdout)
+    return keyring
 
 
 def main():
