@@ -16,13 +16,15 @@ def main():
     # building ghostty-git from source is not something an idempotent
     # dotfiles run should do unattended. Omarchy's own terminal (foot)
     # stays the default there; the config symlinks below are installed
-    # either way so Ghostty is themed if it does turn up.
+    # either way so Ghostty is themed if it does turn up. Ubuntu carries
+    # ghostty in universe from 26.04 on; older releases have no package.
     if not ensure_package(
         'Ghostty',
         brew='ghostty',
         cask=True,
         macos_app='Ghostty',
         pacman='ghostty',
+        apt='ghostty',
         command='ghostty',
         optional=True,
     ):

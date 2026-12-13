@@ -1,0 +1,2 @@
+# mise installs Quarto on Debian/Ubuntu.
+mise
