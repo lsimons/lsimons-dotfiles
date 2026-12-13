@@ -7,8 +7,7 @@ launcher find mise-managed tools without a login shell:
 
 * macOS: a LaunchAgent that extends launchd's PATH.
 * Linux: a systemd ``environment.d`` drop-in, which is what the systemd
-  user manager — and therefore uwsm-launched Hyprland, as Omarchy runs
-  it — reads when building the session environment.
+  user manager reads when building the session environment.
 """
 
 import os
@@ -25,7 +24,6 @@ from helpers import (
     ensure_package,
     error,
     info,
-    install_symlinks,
     is_dry_run,
     parse_dry_run,
     run_cmd,
@@ -43,10 +41,9 @@ ENVIRONMENT_D_FILE = XDG_CONFIG_HOME / 'environment.d' / '10-mise-shims.conf'
 
 
 def install_mise():
-    # Arch ships `mise` in extra on x86_64 only; Omarchy carries a
-    # prebuilt `mise-bin` for aarch64 in its own repo. ensure_package
-    # checks both names against the configured repos before it would
-    # reach for a source build, so this covers either machine. On
+    # Arch ships `mise` in extra on x86_64 only; on aarch64 `mise-bin`
+    # comes from the AUR. ensure_package checks both names against the
+    # configured repos before it would reach for a source build. On
     # Debian/Ubuntu the package comes from mise's own apt repository,
     # which script/install.py's bootstrap configures.
     return ensure_package(
@@ -177,8 +174,6 @@ def main():
 
     if not ensure_minimum_release_age():
         error("Failed to configure mise minimum release age")
-        return 1
-    if not install_symlinks(DOTFILES_ROOT / 'mise'):
         return 1
     if not install_gui_path_hook():
         return 1

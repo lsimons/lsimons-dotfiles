@@ -25,9 +25,9 @@ def main():
     if not ensure_package("zsh", brew="zsh", pacman="zsh", apt="zsh", command="zsh"):
         return 1
 
-    # Deliberately not running chsh: on Omarchy the login shell is bash
-    # and the desktop's own integrations are written for it, so switching
-    # it is the user's call, not the installer's.
+    # Deliberately not running chsh: a Linux desktop's own integrations
+    # are often written for the distro's default login shell, so
+    # switching it is the user's call, not the installer's.
     if IS_LINUX and not zsh_was_present:
         info("zsh installed. To make it your login shell, run:")
         info("  chsh -s /usr/bin/zsh")

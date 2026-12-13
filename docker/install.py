@@ -193,9 +193,8 @@ def join_docker_group():
 
     Membership of this group is root-equivalent — it grants the ability to
     start a container that bind-mounts the host filesystem. That is the
-    standard single-user desktop trade-off (and what Omarchy's own
-    installer does), taken deliberately here so `docker` works without
-    sudo. Drop this call and use rootless docker instead if that trade is
+    standard single-user desktop trade-off, taken deliberately here so
+    `docker` works without sudo. Drop this call and use rootless docker instead if that trade is
     not wanted on a given machine.
     """
     user = getpass.getuser()

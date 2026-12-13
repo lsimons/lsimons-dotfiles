@@ -131,9 +131,8 @@ def main():
         return 1
 
     # Optional on Arch: Vivaldi ships x86_64 binaries only there, so the
-    # AUR package has nothing to install from on aarch64 (where Omarchy
-    # provides omarchy-chromium instead). A missing browser should not
-    # fail the whole run.
+    # AUR package has nothing to install from on aarch64. A missing
+    # browser should not fail the whole run.
     if not ensure_package(
         'Vivaldi Browser',
         brew='vivaldi',

@@ -5,7 +5,7 @@
 > draft until the owner has read it.
 
 ## System
-Personal dotfiles for one owner's workstations: macOS, Arch-based Linux (Omarchy), Ubuntu (also under WSL2),
+Personal dotfiles for one owner's workstations: macOS, Arch-based Linux, Ubuntu (also under WSL2),
 plus a PowerShell bootstrap for Windows (`windows/`). Python installers (`script/install.py`, `*/install.py`) run
 as the owner, use sudo for system files, download and run upstream installers, and write shell rc files,
 SSH/1Password/git signing config and coding-agent configs and permissions. The repository is public on GitHub;

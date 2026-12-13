@@ -41,7 +41,8 @@ def install_codex():
     """Install the Codex CLI."""
     info("Installing Codex...")
 
-    # Omarchy's pacman repo carries openai-codex-bin, prebuilt for aarch64.
+    # openai-codex-bin is an AUR package; ensure_package takes a
+    # prebuilt repo copy when one is configured, else builds it with yay.
     if not ensure_package(
         "Codex",
         brew="codex",

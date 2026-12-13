@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Installation script for the GNOME desktop layer (Ubuntu Desktop).
 
-The GNOME counterpart of `omarchy/` on Hyprland and `dock/` plus
-`terminal/` on macOS. It only adjusts GNOME's own settings, through
+The GNOME counterpart of `dock/` plus `terminal/` on macOS. It only adjusts GNOME's own settings, through
 gsettings, and one file under ~/.config:
 
 * Dash favourites: the apps `dock/` pins on macOS, appended when their
@@ -15,8 +14,8 @@ gsettings, and one file under ~/.config:
 * The monospace font: Ghostty's font family when it is installed,
   otherwise JetBrains Mono, at the size already set.
 
-Everything is skipped when gnome-shell is not installed (Omarchy, a
-server), and the gsettings part when there is no session bus to reach
+Everything is skipped when gnome-shell is not installed (another
+desktop, a server), and the gsettings part when there is no session bus to reach
 dconf: without one gsettings falls back to a memory backend and every
 write would silently vanish.
 """

@@ -669,7 +669,7 @@ class RexTests(unittest.TestCase):
 
     def run_main(self, remote):
         with mock.patch.object(rex, "parse_dry_run"), mock.patch.object(
-            rex, "is_omarchy", return_value=True
+            rex, "IS_ARCH", True
         ), mock.patch.object(rex, "trust_signing_key", return_value=True), mock.patch.object(
             rex, "configure_repo", return_value=True
         ), mock.patch.object(rex, "ensure_package", return_value=True), mock.patch.object(
@@ -703,9 +703,9 @@ class RexTests(unittest.TestCase):
         for call in run.call_args_list:
             self.assertNotIn("restart", call.args[0])
 
-    def test_skips_where_neither_omarchy_nor_debian(self):
+    def test_skips_where_neither_arch_nor_debian(self):
         with mock.patch.object(rex, "parse_dry_run"), mock.patch.object(
-            rex, "is_omarchy", return_value=False
+            rex, "IS_ARCH", False
         ), mock.patch.object(rex, "IS_DEBIAN", False), mock.patch.object(
             rex, "trust_signing_key"
         ) as trust, mock.patch.object(rex, "configure_apt_repo") as apt:
@@ -715,7 +715,7 @@ class RexTests(unittest.TestCase):
 
     def test_debian_uses_the_apt_repo(self):
         with mock.patch.object(rex, "parse_dry_run"), mock.patch.object(
-            rex, "is_omarchy", return_value=False
+            rex, "IS_ARCH", False
         ), mock.patch.object(rex, "IS_DEBIAN", True), mock.patch.object(
             rex, "configure_apt_repo", return_value=True
         ) as apt, mock.patch.object(rex, "trust_signing_key") as trust, mock.patch.object(

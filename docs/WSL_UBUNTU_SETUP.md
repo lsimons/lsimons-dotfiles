@@ -12,8 +12,7 @@ Two uses drive it:
 2. Carry the macOS/Linux dotfiles config over to WSL, so the WSL shell feels
    like the Mac.
 
-Arch/Omarchy stays the first-class Linux desktop target. WSL means Ubuntu on
-WSL only; there is no Omarchy-on-WSL variant.
+WSL means Ubuntu on WSL only; there is no Arch-on-WSL variant.
 
 ## Windows side
 
@@ -63,8 +62,8 @@ ways:
   azure-cli, codex, copilot, opencode, topgrade, tfenv, memex via
   `github:nicosuave/memex`). powerlevel10k has no Ubuntu package and is
   cloned from upstream into `$XDG_DATA_HOME/powerlevel10k`.
-- **Desktop topics are skipped**: `fonts`, `ghostty`, `omarchy`, `vivaldi`,
-  `zed` declare `linux-desktop` in `platforms.txt`, which a WSL host does
+- **Desktop topics are skipped**: `fonts`, `ghostty`, `vivaldi`, `zed`
+  declare `linux-desktop` in `platforms.txt`, which a WSL host does
   not satisfy. The Windows host owns the desktop.
 - **1Password**: no Linux app and no `agent.toml`. Instead the `1password`
   topic installs

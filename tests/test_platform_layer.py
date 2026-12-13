@@ -57,14 +57,14 @@ class DistroDetectionTests(unittest.TestCase):
             return helpers._linux_distro_ids(path)
 
     def test_id_like_marks_arch_derivatives_as_arch(self):
-        """Omarchy runs Arch Linux ARM, whose ID is archarm, not arch."""
+        """Arch Linux ARM's ID is archarm, not arch."""
         ids = self._ids('NAME="Arch Linux ARM"\nID=archarm\nID_LIKE=arch\n')
         self.assertIn("arch", ids)
         self.assertIn("archarm", ids)
 
     def test_quoted_and_multi_valued_id_like_is_split(self):
-        ids = self._ids('ID=omarchy\nID_LIKE="arch archarm"\n')
-        self.assertEqual(ids, {"omarchy", "arch", "archarm"})
+        ids = self._ids('ID=endeavouros\nID_LIKE="arch archarm"\n')
+        self.assertEqual(ids, {"endeavouros", "arch", "archarm"})
 
     def test_missing_os_release_is_not_an_error(self):
         self.assertEqual(
@@ -307,13 +307,12 @@ class EnsurePackageTests(unittest.TestCase):
 class PacmanTargetQualificationTests(unittest.TestCase):
     """Repo targets must be installed as ``<repo>/<package>``.
 
-    A repository can set `Usage` in pacman.conf to exclude `Install`, and
-    Omarchy's own repo does (`Usage = Sync`). Under that setting
-    `pacman -Si 1password` describes the package but `pacman -S
-    1password` fails with "target not found" — only
-    `pacman -S omarchy/1password` works. Installing by bare name made
-    every Omarchy-repo package look absent and fall through to an AUR
-    source build, or fail outright.
+    A repository can set `Usage` in pacman.conf to exclude `Install`
+    (`Usage = Sync`). Under that setting `pacman -Si 1password`
+    describes the package but `pacman -S 1password` fails with "target
+    not found" — only `pacman -S vendor/1password` works. Installing by
+    bare name made every package in such a repo look absent and fall
+    through to an AUR source build, or fail outright.
     """
 
     def setUp(self):
@@ -324,14 +323,14 @@ class PacmanTargetQualificationTests(unittest.TestCase):
 
     def test_repo_is_read_from_pacman_si_output(self):
         output = (
-            "Repository      : omarchy\n"
+            "Repository      : vendor\n"
             "Name            : 1password\n"
             "Version         : 8.12.34-35\n"
         )
         with mock.patch.object(
             helpers.subprocess, "run", return_value=self._completed(0, output)
         ):
-            self.assertEqual(helpers.pacman_repo_of("1password"), "omarchy")
+            self.assertEqual(helpers.pacman_repo_of("1password"), "vendor")
 
     def test_unknown_package_has_no_repo(self):
         with mock.patch.object(
@@ -345,18 +344,18 @@ class PacmanTargetQualificationTests(unittest.TestCase):
         ), mock.patch.object(
             helpers, "pacman_is_installed", return_value=False
         ), mock.patch.object(
-            helpers, "pacman_repo_of", return_value="omarchy"
+            helpers, "pacman_repo_of", return_value="vendor"
         ), mock.patch.object(
             helpers, "pacman_install", return_value=True
         ) as pacman, mock.patch.object(helpers, "aur_install") as aur:
             self.assertTrue(
                 helpers.ensure_package("1Password app", pacman="1password")
             )
-        pacman.assert_called_once_with("omarchy/1password")
+        pacman.assert_called_once_with("vendor/1password")
         aur.assert_not_called()
 
     def test_an_aur_name_carried_by_a_repo_skips_the_source_build(self):
-        """Omarchy prebuilds plenty of AUR packages; prefer those."""
+        """A binary repo may prebuild an AUR package; prefer that."""
         with mock.patch.object(helpers, "IS_MACOS", False), _on_arch(), mock.patch.object(
             helpers, "command_exists", return_value=False
         ), mock.patch.object(
@@ -364,14 +363,14 @@ class PacmanTargetQualificationTests(unittest.TestCase):
         ), mock.patch.object(
             helpers,
             "pacman_repo_of",
-            side_effect=lambda name: "omarchy" if name == "mise-bin" else None,
+            side_effect=lambda name: "chaotic-aur" if name == "mise-bin" else None,
         ), mock.patch.object(
             helpers, "pacman_install", return_value=True
         ) as pacman, mock.patch.object(helpers, "aur_install") as aur:
             self.assertTrue(
                 helpers.ensure_package("mise", pacman="mise", aur="mise-bin")
             )
-        pacman.assert_called_once_with("omarchy/mise-bin")
+        pacman.assert_called_once_with("chaotic-aur/mise-bin")
         aur.assert_not_called()
 
 
@@ -748,7 +747,7 @@ class TopicPlatformTests(unittest.TestCase):
                     {"macos", "linux-desktop"},
                 )
         self.assertEqual(
-            installer.get_topic_platforms(REPO_ROOT / "omarchy"), {"linux-desktop"}
+            installer.get_topic_platforms(REPO_ROOT / "gnome"), {"linux-desktop"}
         )
 
     def test_repo_macos_only_topics_are_declared(self):

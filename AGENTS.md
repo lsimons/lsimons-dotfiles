@@ -2,7 +2,7 @@
 
 > This file (`AGENTS.md`) is the canonical agent configuration. `CLAUDE.md` is a symlink to this file.
 
-Personal dotfiles repository for macOS, Arch-based Linux ([Omarchy](https://omarchy.org/)) and Ubuntu (including WSL2). Topic-based structure inspired by [holman/dotfiles](https://github.com/holman/dotfiles).
+Personal dotfiles repository for macOS, Arch-based Linux and Ubuntu (including WSL2). Topic-based structure inspired by [holman/dotfiles](https://github.com/holman/dotfiles).
 
 ## Quick Reference
 
@@ -73,7 +73,7 @@ docs.
 
 ## Platforms
 
-macOS, Arch-based Linux (Omarchy) and Debian-based Linux (Ubuntu, also
+macOS, Arch-based Linux and Debian-based Linux (Ubuntu, also
 under WSL2). **Do not branch on the platform inside a topic installer.**
 Use `ensure_package()` from `script/helpers.py`, which takes a package
 name per platform:
@@ -86,8 +86,8 @@ ensure_package("topgrade", brew="topgrade", aur="topgrade", mise="topgrade", com
 - `command=` / `macos_app=` are presence probes, checked before any
   package manager runs.
 - `aur=` goes through yay; `pacman=` prefers a configured repo and falls
-  back to yay. Omarchy ships an `[aur]` binary repo, so many nominally
-  AUR packages resolve without a build.
+  back to yay. A configured binary repo lets a nominally AUR package
+  resolve without a build.
 - `apt=` is for what Debian/Ubuntu package well: git, zsh, tmux, jq,
   docker, ansible, fonts. Ubuntu's archive has no mise or 1Password CLI
   and a stale gh, so those three come from the vendors' apt repositories,
@@ -105,15 +105,11 @@ ensure_package("topgrade", brew="topgrade", aur="topgrade", mise="topgrade", com
 work that is genuinely platform-shaped rather than a renamed package —
 LaunchAgents vs. systemd units, the 1Password agent socket, the Dock. A
 topic that belongs on one platform entirely gets a `platforms.txt`
-instead; a desktop topic (editor, browser, fonts, Omarchy theming) lists
+instead; a desktop topic (editor, browser, fonts, desktop theming) lists
 `linux-desktop` rather than `linux` so it stays off WSL.
 
 symlinks.txt lines may carry a `macos:` / `linux:` prefix when a config
 file's destination differs per platform.
-
-When touching `~/.config/hypr` or `~/.config/omarchy` on a Linux machine,
-use the `omarchy` skill. The `omarchy/` topic only adds to Omarchy's own
-config; it never replaces a stock file or writes to `/usr/share/omarchy`.
 
 ## Guidelines
 

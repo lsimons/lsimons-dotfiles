@@ -2,7 +2,7 @@
 
 Homedir setup for @lsimons (and @lsimons-bot)
 
-A modular dotfiles configuration for macOS, Arch-based Linux ([Omarchy](https://omarchy.org/)) and Ubuntu (including under WSL2), featuring ZSH and Bash support, XDG Base Directory compliance, and 1Password CLI integration for secure secret management.
+A modular dotfiles configuration for macOS, Arch-based Linux and Ubuntu (including under WSL2), featuring ZSH and Bash support, XDG Base Directory compliance, and 1Password CLI integration for secure secret management.
 
 ## Features
 
@@ -20,16 +20,15 @@ A modular dotfiles configuration for macOS, Arch-based Linux ([Omarchy](https://
 
 ## Quick Start
 
-These dotfiles install natively on **macOS**, **Arch-based Linux**
-([Omarchy](https://omarchy.org/)) and **Ubuntu**, including Ubuntu under
-**WSL2**. Native Windows is not a target of `install.py`; the `windows/`
+These dotfiles install natively on **macOS**, **Arch-based Linux** and
+**Ubuntu**, including Ubuntu under **WSL2**. Native Windows is not a target of `install.py`; the `windows/`
 directory bootstraps a Windows host with PowerShell instead. Pick your
 platform:
 
 | You are on | Do this |
 |------------|---------|
 | macOS | [Prepare](#macos), then run the [common steps](#common-steps) |
-| Arch-based Linux (Omarchy) | Run the [common steps](#common-steps) |
+| Arch-based Linux | Run the [common steps](#common-steps) |
 | Ubuntu (desktop or server) | Run the [common steps](#common-steps) |
 | Windows 11 | Bootstrap Windows with [windows/README.md](./windows/README.md), then optionally add [WSL2](#windows-11--wsl2) |
 | Ubuntu under WSL2 | [Prepare Windows](#windows-11--wsl2), then run the common steps inside WSL |
@@ -90,14 +89,12 @@ Then run the common steps. Desktop apps (Ghostty, Zed, Vivaldi, fonts,
 the 1Password app) install as Homebrew casks; the `dock/`, `terminal/`,
 `swiftdialog/` and `timeout/` topics are macOS-only.
 
-### Arch-based Linux (Omarchy)
+### Arch-based Linux
 
 Nothing to prepare: Arch is a rolling release, so its `python` is always
 new enough, and the installer adds `base-devel`, `git` and `yay` itself.
-Run the common steps. Omarchy is the first-class Linux desktop; the
-`omarchy/` topic adds LSD Warm themes and an extra Hyprland keybinding
-layer on top of Omarchy's own config, and other Arch derivatives are
-recognised through `ID_LIKE` in `/etc/os-release`.
+Run the common steps. Arch derivatives are recognised through `ID_LIKE`
+in `/etc/os-release`.
 
 ### Ubuntu
 
@@ -199,7 +196,6 @@ The installation script (`./script/install.py`) will:
 | `mise/` | mise (polyglot tool version manager) |
 | `node/` | Node.js (via mise) + pnpm (via corepack, at a pinned version); a 7-day release-age window for npm and pnpm, which also applies to project installs (see [Platform Support](#platform-support)) |
 | `oh-my-zsh/` | Oh My Zsh + powerlevel10k |
-| `omarchy/` | LSD Warm Dark/Light Omarchy themes, an extra Hyprland keybinding layer, Omarchy's default-app selection, and a per-machine foot font size. **Linux only** |
 | `opencode/` | OpenCode CLI (permissions, model variants, LSD Warm theme, git-config-ai routing) |
 | `openspec/` | openspec (mise npm tool) |
 | `pi-coding-agent/` | pi-coding-agent (mise npm tool; settings, LSD Warm themes, git-config-ai routing; `pi update` runs `mise upgrade`) |
@@ -207,7 +203,7 @@ The installation script (`./script/install.py`) will:
 | `postgres/` | PostgreSQL 16 client, keg-only and **not linked** (a project puts `/opt/homebrew/opt/postgresql@16/bin` on its own PATH). **macOS only** |
 | `python/` | Python (via mise) + XDG config |
 | `quarto/` | Quarto (Homebrew cask; `quarto-cli-bin` from the AUR; upstream's release through mise on Debian/Ubuntu) |
-| `rex/` | [Rex](https://superlogical.com) personal server on Omarchy (the signed `[rex]` pacman repo) and Ubuntu Desktop (Superlogical's apt repository, snapshot suite, pinned so Ubuntu's unrelated Perl `rex` never wins), `rex.socket` + `rex.service` as user units, lingering on. Serving it on the tailnet is **opt-in per machine** via `remoteAccess.rex`. macOS GUI not set up yet. In any Rex terminal or SSH session used from another machine, `zed PATH` opens Zed on that machine over SSH (see Remote access) |
+| `rex/` | [Rex](https://superlogical.com) personal server on Arch (the signed `[rex]` pacman repo) and Ubuntu Desktop (Superlogical's apt repository, snapshot suite, pinned so Ubuntu's unrelated Perl `rex` never wins), `rex.socket` + `rex.service` as user units, lingering on. Serving it on the tailnet is **opt-in per machine** via `remoteAccess.rex`. macOS GUI not set up yet. In any Rex terminal or SSH session used from another machine, `zed PATH` opens Zed on that machine over SSH (see Remote access) |
 | `ruby/` | Ruby (via mise) |
 | `rust/` | Rust (via mise) + CARGO_HOME |
 | `secretive/` | [Secretive](https://github.com/maxgoedjen/secretive) (Secure Enclave SSH agent; cask, needs admin) and `age-plugin-se`. Key creation and GitHub registration stay manual; 1Password stays the default agent. **macOS only** |
@@ -272,8 +268,8 @@ files.
 | Platform | Installer | Packages from | Desktop topics | Notes |
 |----------|-----------|---------------|----------------|-------|
 | macOS | `install.py` | Homebrew (formulae and casks) | yes | Needs `brew install python` first; see [Quick Start](#macos) |
-| Arch-based Linux | `install.py` | pacman, yay for the AUR | yes | [Omarchy](https://omarchy.org/) in practice; its config tree is what the `omarchy/` topic detects. Derivatives are recognised through `ID_LIKE` in `/etc/os-release`, so Arch Linux ARM counts too |
-| Ubuntu / Debian | `install.py` | apt, mise for the rest | on a desktop session | Tested on real hardware: Ubuntu 26.04 LTS Desktop (GNOME) on an Intel Mac mini (Late 2014); the Omarchy-only `omarchy/` and `wayvnc/` topics skip there; remote use is SSH and Rex. Ubuntu's archive has no mise or 1Password CLI and a stale gh; the bootstrap adds the vendors' apt repositories for those |
+| Arch-based Linux | `install.py` | pacman, yay for the AUR | yes | Derivatives are recognised through `ID_LIKE` in `/etc/os-release`, so Arch Linux ARM counts too |
+| Ubuntu / Debian | `install.py` | apt, mise for the rest | on a desktop session | Tested on real hardware: Ubuntu 26.04 LTS Desktop (GNOME) on an Intel Mac mini (Late 2014); the Arch-only `wayvnc/` topic skips there; remote use is SSH and Rex. Ubuntu's archive has no mise or 1Password CLI and a stale gh; the bootstrap adds the vendors' apt repositories for those |
 | Ubuntu under WSL2 | `install.py` | apt, mise for the rest | no | The Windows host owns editor, browser, fonts and the 1Password app; the `1password/` topic bridges the Windows app's SSH agent and CLI into WSL. See [docs/WSL_UBUNTU_SETUP.md](./docs/WSL_UBUNTU_SETUP.md) |
 | Windows 11 (native) | `windows/*.ps1` | winget, Scoop, mise | yes | Not handled by `install.py`. PowerShell bootstrap for the Windows host, x64 or ARM64; see [windows/README.md](./windows/README.md). Pair with WSL2 above for the Linux shell |
 
@@ -331,21 +327,6 @@ request, and a version it picks for a prefix still has to pass the 7-day
 `minimum_release_age`. `locked = true` is not set, so a tool missing from
 the lockfile still installs (and is then added). The file is per machine
 and not in this repository.
-
-On Omarchy, the `mise` topic's `~/.config/mise/miserc.toml` sets
-`ignored_config_paths` so mise skips two of Omarchy's system config
-files. That setting only works there (or as `MISE_IGNORED_CONFIG_PATHS`):
-under `[settings]` in `config.toml` mise reads it too late to matter.
-`/etc/mise/conf.d/omarchy-tools.toml` declares about 30 agent CLIs and
-dev tools at `latest`, most auto-updating every 4 hours and each
-with `minimum_release_age = "0s"`, which bypasses the 7-day window. Its
-system tools also make `mise lock --global` try to write the root-owned
-`/etc/mise/mise.lock`. `/etc/mise/conf.d/omarchy-agent-accounts.toml`
-routes claude, codex and grok through Omarchy's agent account switching.
-The agent CLIs come from this repository's topics instead.
-`/etc/mise/conf.d/omarchy.toml` still loads. The files themselves are
-left alone: `omarchy-settings` owns them, and an upgrade would restore
-them.
 
 Globals installed by hand get the same 7-day window: the `node` topic
 sets npm's `min-release-age=7` (days, in `~/.npmrc`) and pnpm's
@@ -442,7 +423,6 @@ Every key is optional in `<hostname>.json`. `default.json` must set
 | `remoteAccess.sshd`, `.wayvnc`, `.rex` | boolean | See [Remote access](#remote-access-remoteaccess) |
 | `remoteAccess.allowFrom` | string (CIDR) | See [Remote access](#remote-access-remoteaccess) |
 | `claude.docker`, `.dockerByDefault`, `.removeDenyRules` | boolean | See [Claude Code](#claude-code-claude) |
-| `omarchy.terminalFontSize` | positive number | See [Omarchy desktop](#omarchy-desktop-omarchy) |
 | `power.sleep` | boolean | See [Power](#power-power) |
 
 A complete example, with placeholder values:
@@ -815,26 +795,6 @@ every machine but leaves `tailscale up` to the user.
 - `removeDenyRules` drops the `permissions.deny` list from both settings
   files.
 
-### Omarchy desktop (`omarchy`)
-
-Per-machine tweaks to Omarchy's stock desktop, applied by the `omarchy/`
-topic:
-
-```json
-{
-  "omarchy": {
-    "terminalFontSize": 14
-  }
-}
-```
-
-- `terminalFontSize` sets the size on the `font=` line of Omarchy's own
-  `~/.config/foot/foot.ini` (foot is Omarchy's default terminal). Only
-  the size attribute changes; the family stays whatever Omarchy set. Note
-  that `omarchy-font-set` rewrites that line back to size 9, so re-run
-  the installer after changing the system font. Omit the key to leave
-  foot's config untouched.
-
 ### Power (`power`)
 
 A machine used remotely must not suspend: a sleeping box drops off the
@@ -905,7 +865,7 @@ get that far on Python 3.9.
 ### A topic was skipped on Linux
 
 Expected for `dock`, `terminal`, `swiftdialog` and `timeout`, and under
-WSL also for `fonts`, `ghostty`, `gnome`, `omarchy`, `power`, `vivaldi` and `zed` — see
+WSL also for `fonts`, `ghostty`, `gnome`, `power`, `vivaldi` and `zed` — see
 Platform Support above. The installer names every topic it skips and
 why.
 

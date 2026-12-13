@@ -202,7 +202,7 @@ or you'll lose access to online-only copies.
 
 Serve [Rex](https://superlogical.com/rex) on the tailnet so the Rex app on
 another machine (e.g. the host Mac) can open terminals here. Not scripted;
-this is the Windows counterpart of what `rex/install.py` does on Omarchy
+this is the Windows counterpart of what `rex/install.py` does on Linux
 with `remoteAccess.rex`, using the same `<host>-rex` device name. Upstream
 docs: [installation](https://www.superlogical.com/rex/docs/windows/installation.md),
 [running](https://www.superlogical.com/rex/docs/windows/running.md),

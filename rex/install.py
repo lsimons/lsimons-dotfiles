@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Installation script for Rex (https://superlogical.com).
 
-On Omarchy this sets up a personal Rex server:
+On Arch-based Linux this sets up a personal Rex server:
 
 * the `[rex]` pacman repository, trusting only Superlogical's signing
   key, pinned by fingerprint below;
@@ -41,6 +41,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "script"))
 from helpers import (
+    IS_ARCH,
     IS_DEBIAN,
     XDG_CONFIG_HOME,
     dry,
@@ -50,7 +51,6 @@ from helpers import (
     get_short_hostname,
     info,
     is_dry_run,
-    is_omarchy,
     openpgp_fingerprints,
     parse_dry_run,
     run_cmd,
@@ -290,7 +290,7 @@ def enable_linger():
 def main():
     parse_dry_run()
 
-    if is_omarchy():
+    if IS_ARCH:
         info("Installing the Rex server...")
         if not trust_signing_key():
             return 1
@@ -309,7 +309,7 @@ def main():
         if not ensure_package("Rex", apt="rex", command="rex"):
             return 1
     else:
-        info("Rex is only set up on Omarchy and Debian/Ubuntu so far; skipping")
+        info("Rex is only set up on Arch and Debian/Ubuntu so far; skipping")
         return 0
 
     tailscale = bool(get_remote_access_config().get("rex"))

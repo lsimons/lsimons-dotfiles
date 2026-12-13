@@ -81,7 +81,7 @@ def ai_key_paths(ai_key_name):
 
 # --- Platform detection -------------------------------------------------
 #
-# These dotfiles target macOS and Arch-based Linux (specifically Omarchy).
+# These dotfiles target macOS, Arch-based Linux and Debian-based Linux.
 # Topics declare which platforms they support in a `platforms.txt` file
 # next to their `install.py`; see script/install.py. Within an installer,
 # use `ensure_package()` rather than branching on these flags directly —
@@ -100,7 +100,7 @@ def _linux_distro_ids(os_release=Path("/etc/os-release")):
     """Return the set of distro identifiers from /etc/os-release.
 
     Includes both ``ID`` and every entry of ``ID_LIKE``, so Arch
-    derivatives (Omarchy, EndeavourOS, Manjaro, Arch Linux ARM) all
+    derivatives (EndeavourOS, Manjaro, Arch Linux ARM) all
     report "arch". Returns an empty set off Linux or when the file is
     missing (some containers).
     """
@@ -166,19 +166,6 @@ OP_LINUX_AGENT_SOCKET = HOME / ".1password" / "agent.sock"
 # app, so ssh/install.py generates this helper, which signs with ssh-keygen
 # through the bridged agent instead.
 SSH_SIGN_BRIDGE_PATH = XDG_CONFIG_HOME / "dotfiles" / "ssh-sign-1password-bridge.sh"
-
-# Omarchy ships its own config tree; its presence is what distinguishes
-# "an Arch box" from "the Omarchy desktop" for topics that theme it.
-OMARCHY_ROOT = XDG_CONFIG_HOME / "omarchy"
-# Omarchy 4 is a package and lives in /usr/share; before that it was a
-# git checkout in the user's XDG data dir.
-OMARCHY_SHARE_DIRS = (Path("/usr/share/omarchy"), Path(XDG_DATA_HOME_STR) / "omarchy")
-
-
-def is_omarchy():
-    """True when this machine runs Omarchy (its install tree is present)."""
-    return IS_LINUX and any(path.is_dir() for path in OMARCHY_SHARE_DIRS)
-
 
 def info(msg):
     """Print an info message."""
@@ -262,7 +249,7 @@ def command_exists(cmd):
 
     Uses shutil.which rather than shelling out to which(1): Arch does not
     ship a `which` binary at all (it is a separate `which` package that
-    Omarchy does not install), so the subprocess form raised
+    a minimal install lacks), so the subprocess form raised
     FileNotFoundError for every probe on Linux.
 
     In dry-run mode, reports commands as absent so installers exercise
@@ -386,9 +373,9 @@ def pacman_is_installed(package):
 def pacman_repo_of(package):
     """Return the repository holding `package`, or None if no repo has it.
 
-    Omarchy configures an `[aur]` binary repo alongside core/extra, plus
-    its own `[omarchy]` repo, so a good many nominally-AUR packages
-    resolve here and never need a yay build.
+    Some setups configure a binary repo (such as `[chaotic-aur]`)
+    alongside core/extra, so a nominally-AUR package may resolve here
+    and never need a yay build.
     """
     if _DRY_RUN:
         dry(f"probe pacman repos for '{package}' as absent")
@@ -412,12 +399,12 @@ def pacman_install(target):
     """Install a fully qualified ``<repo>/<package>`` pacman target.
 
     The repo prefix is not cosmetic. A repository may set `Usage` in
-    pacman.conf to something that excludes `Install`, and Omarchy's own
-    repo does exactly that (`Usage = Sync`): `pacman -S 1password` fails
-    with "target not found" even though `pacman -Si 1password` describes
-    the package, while `pacman -S omarchy/1password` installs it. Passing
-    a bare name would make every Omarchy-repo package look absent and
-    fall through to an AUR source build.
+    pacman.conf to something that excludes `Install` (`Usage = Sync`):
+    then `pacman -S 1password` fails with "target not found" even though
+    `pacman -Si 1password` describes the package, while
+    `pacman -S <repo>/1password` installs it. Passing a bare name would
+    make every package in such a repo look absent and fall through to an
+    AUR source build.
 
     `--needed` makes this idempotent and `--noconfirm` keeps pacman from
     prompting; `sudo` may still ask for a password once per session, the
@@ -572,8 +559,8 @@ def _mise_install(tool):
 def _linux_install(pacman=None, aur=None, pacman_repo=None):
     """Install an Arch package, preferring a repo copy over an AUR build.
 
-    Both candidate names are checked against the repos first: Omarchy
-    ships prebuilt copies of plenty of nominally-AUR packages, and taking
+    Both candidate names are checked against the repos first: a binary
+    repo may ship a prebuilt copy of a nominally-AUR package, and taking
     one of those beats spending minutes on a source build.
 
     `pacman_repo` names the one repository `pacman` must come from (one
@@ -1113,16 +1100,6 @@ def get_remote_access_config():
     """
     config, _ = get_machine_config()
     return config.get("remoteAccess", {})
-
-
-def get_omarchy_config():
-    """This machine's `omarchy` block, or {} when it has none.
-
-    Per-machine desktop tweaks (terminal font size); see
-    'Machine-Specific Configuration' in README.md for the keys.
-    """
-    config, _ = get_machine_config()
-    return config.get("omarchy", {})
 
 
 def npm_global_installed(package):

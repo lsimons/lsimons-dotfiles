@@ -327,8 +327,8 @@ def main():
     else:
         install_1password_ssh_agent_config()
 
-        # Omarchy carries both of these in its own pacman repo, prebuilt
-        # for aarch64, so neither needs the AUR.
+        # On Arch both of these are AUR packages; ensure_package takes a
+        # prebuilt repo copy when one is configured, else builds with yay.
         if not ensure_package(
             "1Password app",
             brew="1password",

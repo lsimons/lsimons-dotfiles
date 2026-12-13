@@ -252,8 +252,7 @@ def validate_machine_data(data, source, *, require_git=False) -> list[str]:
         data,
         '$',
         {
-            'topics', 'git', 'ssh', 'claude', 'docker', 'providers', 'remoteAccess', 'omarchy',
-            'power',
+            'topics', 'git', 'ssh', 'claude', 'docker', 'providers', 'remoteAccess', 'power',
         },
     )
     if require_git and 'git' not in data:
@@ -335,17 +334,6 @@ def validate_machine_data(data, source, *, require_git=False) -> list[str]:
                 _machine_error(errors, source, f'$.docker.{key}', 'must be a positive integer')
         if 'kubernetes' in data['docker'] and type(data['docker']['kubernetes']) is not bool:
             _machine_error(errors, source, '$.docker.kubernetes', 'must be a boolean')
-
-    if 'omarchy' in data and object_at(
-        data['omarchy'], '$.omarchy', {'terminalFontSize'}
-    ):
-        size = data['omarchy'].get('terminalFontSize')
-        if 'terminalFontSize' in data['omarchy'] and (
-            type(size) not in (int, float) or size <= 0
-        ):
-            _machine_error(
-                errors, source, '$.omarchy.terminalFontSize', 'must be a positive number'
-            )
 
     if (
         'power' in data

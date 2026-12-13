@@ -5,7 +5,6 @@
   "executionEnvironments": [
     { "root": "script", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "agents/shared.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
-    { "root": "omarchy/backgrounds.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "1password/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "agents/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "agentsview/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
@@ -41,7 +40,6 @@
     { "root": "mise/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "node/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "oh-my-zsh/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
-    { "root": "omarchy/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "opencode/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "openspec/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "pi-coding-agent/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },

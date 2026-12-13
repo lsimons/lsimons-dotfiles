@@ -3,7 +3,7 @@
 Installation script for lsimons-dotfiles
 This script is safe to run multiple times (idempotent)
 
-Supports macOS, Arch-based Linux (Omarchy) and Debian-based Linux
+Supports macOS, Arch-based Linux and Debian-based Linux
 (Ubuntu, including under WSL2).
 
 Steps:
