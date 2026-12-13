@@ -46,7 +46,7 @@ ignore_failures = ["containers"]
 disable = ["gem", "skills", "shell"]
 
 # Never prompt "Retry? (y/N)" on a failed step; keep runs non-interactive.
-no_retry = true
+ask_retry = false
 
 # Clean up temporary/old files at the end of a run.
 cleanup = true
