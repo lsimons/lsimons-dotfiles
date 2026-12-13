@@ -3,8 +3,19 @@
 # a forwarded agent, the systemd environment.d drop-in). SSH logins get
 # no systemd user environment, so this is what covers them. Runs for
 # non-interactive shells too: AI tools spawn those for git.
-if [ -z "${SSH_AUTH_SOCK:-}" ] && [ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/ssh-agent.socket" ]; then
-  export SSH_AUTH_SOCK="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/ssh-agent.socket"
+#
+# The socket is ssh-agent.socket on Arch (and where ssh/install.py writes
+# its own unit), openssh_agent on Debian/Ubuntu. Keep this list in sync
+# with AGENT_SOCKET_NAMES in ssh/install.py.
+if [ -z "${SSH_AUTH_SOCK:-}" ]; then
+  for _dotfiles_agent_socket in ssh-agent.socket openssh_agent; do
+    _dotfiles_agent_socket="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/$_dotfiles_agent_socket"
+    if [ -S "$_dotfiles_agent_socket" ]; then
+      export SSH_AUTH_SOCK="$_dotfiles_agent_socket"
+      break
+    fi
+  done
+  unset _dotfiles_agent_socket
 fi
 
 # Auto-load the AI SSH key into ssh-agent on first login.

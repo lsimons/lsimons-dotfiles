@@ -901,7 +901,14 @@ forwarded from another machine's agent. Older installs had it as
 `~/.ssh/ai_ed25519`; `ssh/install.py` renames that file. `ssh/install.py`
 enables the `ssh-agent.socket` systemd user unit (or writes an equivalent
 service where the distro ships none), and `ssh/rc.sh` exports its
-socket as `SSH_AUTH_SOCK` when nothing else has set one. Interactive
+socket as `SSH_AUTH_SOCK` when nothing else has set one. The socket is
+`$XDG_RUNTIME_DIR/ssh-agent.socket` on Arch and
+`$XDG_RUNTIME_DIR/openssh_agent` on Debian/Ubuntu. Where GNOME's own SSH
+agent is installed (`gcr-ssh-agent.socket`, Ubuntu's desktop), the
+installer masks it, so the desktop and SSH sessions share one agent.
+That takes effect after a reboot: lingering keeps the systemd user
+manager, and GNOME's agent with it, running across logouts. The GNOME
+keyring itself keeps running. Interactive
 shells then load the key with the passphrase from 1Password. Over SSH
 there is no desktop app to approve that read, so the shell prints a hint
 and you load it by hand once per boot:

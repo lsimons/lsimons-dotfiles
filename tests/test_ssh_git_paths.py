@@ -36,7 +36,8 @@ class AgentConfigTests(unittest.TestCase):
             [
                 (
                     'Match exec "test -n \\"$SSH_CONNECTION\\" && test -S \\"$SSH_AUTH_SOCK\\"'
-                    ' && test \\"${SSH_AUTH_SOCK##*/}\\" != ssh-agent.socket"'
+                    ' && test \\"${SSH_AUTH_SOCK##*/}\\" != ssh-agent.socket'
+                    ' && test \\"${SSH_AUTH_SOCK##*/}\\" != openssh_agent"'
                 ),
                 "    IdentityAgent SSH_AUTH_SOCK",
                 "Match all",
@@ -53,10 +54,11 @@ class SshAgentUnitTests(unittest.TestCase):
     def setUp(self):
         helpers.set_dry_run(False)
 
-    def run_with(self, tmp, packaged):
+    def run_with(self, tmp, packaged, listen="ListenStream=%t/ssh-agent.socket"):
         service = Path(tmp) / "ssh-agent.service"
         env_d = Path(tmp) / "20-ssh-agent.conf"
-        ok = mock.Mock(returncode=0, stderr="")
+        # `systemctl --user cat ssh-agent.socket`, as far as the installer reads it.
+        ok = mock.Mock(returncode=0, stderr="", stdout=f"[Socket]\n{listen}\n")
         with mock.patch.object(ssh_installer, "IS_LINUX", True), mock.patch.object(
             ssh_installer, "AGENT_SERVICE_PATH", service
         ), mock.patch.object(ssh_installer, "AGENT_ENVIRONMENT_D", env_d), mock.patch.object(
@@ -65,8 +67,11 @@ class SshAgentUnitTests(unittest.TestCase):
             ssh_installer.shutil, "which", side_effect=lambda name: f"/usr/bin/{name}"
         ), mock.patch.object(ssh_installer, "run_cmd", return_value=ok), mock.patch.object(
             ssh_installer, "systemctl_enable", return_value=True
-        ) as enable:
+        ) as enable, mock.patch.object(
+            ssh_installer, "mask_gcr_ssh_agent", return_value=True
+        ) as mask_gcr:
             self.assertTrue(ssh_installer.configure_ssh_agent())
+        mask_gcr.assert_called_once_with()
         return service, env_d, enable
 
     def test_prefers_the_packaged_socket_unit(self):
@@ -75,6 +80,13 @@ class SshAgentUnitTests(unittest.TestCase):
             self.assertFalse(service.exists())
             self.assertTrue(env_d.exists())
         enable.assert_called_once_with("ssh-agent.socket", user=True)
+
+    def test_publishes_the_packaged_units_socket_name(self):
+        # Ubuntu's ssh-agent.socket listens on %t/openssh_agent, not on
+        # the Arch name; the drop-in must point where the unit listens.
+        with tempfile.TemporaryDirectory() as tmp:
+            _, env_d, _ = self.run_with(tmp, packaged=True, listen="ListenStream=%t/openssh_agent")
+            self.assertIn("SSH_AUTH_SOCK=${XDG_RUNTIME_DIR}/openssh_agent", env_d.read_text())
 
     def test_writes_an_equivalent_service_when_none_is_packaged(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -91,6 +103,41 @@ class SshAgentUnitTests(unittest.TestCase):
         ) as enable:
             self.assertTrue(ssh_installer.configure_ssh_agent())
         enable.assert_not_called()
+
+
+class GcrSshAgentTests(unittest.TestCase):
+    """GNOME's ssh-agent would otherwise take SSH_AUTH_SOCK over in the
+    desktop session, splitting the AI key across two agents."""
+
+    def setUp(self):
+        helpers.set_dry_run(False)
+
+    def mask_with(self, is_enabled, exists):
+        calls = []
+
+        def run_cmd(cmd, **kwargs):
+            calls.append(cmd)
+            if cmd[2] == "is-enabled":
+                return mock.Mock(returncode=0, stdout=f"{is_enabled}\n", stderr="")
+            if cmd[2] == "cat":
+                return mock.Mock(returncode=0 if exists else 1, stdout="", stderr="")
+            return mock.Mock(returncode=0, stdout="", stderr="")
+
+        with mock.patch.object(ssh_installer, "run_cmd", side_effect=run_cmd):
+            self.assertTrue(ssh_installer.mask_gcr_ssh_agent())
+        return [cmd for cmd in calls if cmd[2] == "mask"]
+
+    def test_masks_it_when_present(self):
+        self.assertEqual(
+            self.mask_with("enabled", exists=True),
+            [["systemctl", "--user", "mask", "gcr-ssh-agent.socket"]],
+        )
+
+    def test_leaves_an_already_masked_unit_alone(self):
+        self.assertEqual(self.mask_with("masked", exists=True), [])
+
+    def test_does_nothing_where_gnome_has_no_ssh_agent(self):
+        self.assertEqual(self.mask_with("", exists=False), [])
 
 
 class SshGitPathTests(unittest.TestCase):
