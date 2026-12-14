@@ -30,7 +30,7 @@ OMZ_DIR = Path.home() / '.oh-my-zsh'
 
 P10K_REPO = 'https://github.com/romkatv/powerlevel10k.git'
 # renovate: datasource=git-refs depName=romkatv/powerlevel10k packageName=https://github.com/romkatv/powerlevel10k currentValue=master
-P10K_COMMIT = '50a35cc8d9f1488d18fb8aea6cddcfc31189cc9f'
+P10K_COMMIT = '00919c410b0b831044202028b0d77caa1a3a2f5a'
 P10K_SOURCE_DIR = Path(XDG_DATA_HOME_STR) / 'powerlevel10k'
 
 
