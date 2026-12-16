@@ -187,7 +187,7 @@ def check_platform():
 # and until it is, script/verify_pins.py fails CI on the bump PR (it
 # prints the hash it found).
 # renovate: datasource=git-refs depName=Homebrew/install packageName=https://github.com/Homebrew/install currentValue=main
-HOMEBREW_INSTALL_COMMIT = '1ab2a262b99a9ad41ad610719358647902ede66a'
+HOMEBREW_INSTALL_COMMIT = 'd8ffea0653ca1f246393a66aeea69383e61ebdeb'
 HOMEBREW_INSTALL_SHA256 = '1a3e980f037257256f665a6dd3a67091d6f760e62459ea73c1bbd2e454c6530b'
 HOMEBREW_INSTALL_URL = (
     'https://raw.githubusercontent.com/Homebrew/install/'
