@@ -187,7 +187,7 @@
   "disableClaudeAiConnectors": true,
   "syncClaudeAiSkills": false,
   "enableWorkflows": false,
-  "enableArtifact": false,
+  "enableArtifact": true,
   "skillOverrides": {
     "dataviz": "off",
     "claude-api": "off",
