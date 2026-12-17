@@ -4,17 +4,15 @@
 # installer owns that path, and scripts calling `claude` keep the host one.
 # claude-docker/install.py writes the marker; see DEFAULT_MARKER there.
 #
-# claude-local loads only the user's settings (--setting-sources user): a
-# directory claude-docker has mounted is one the container can write, and
-# its .claude/settings*.json could otherwise give the host session hooks, a
-# status line command, env or auto-approved .mcp.json servers. Run
-# `command claude` for the host install with project settings.
+# claude-local loads project settings and skills as plain `claude` does,
+# including a .claude/ that a claude-docker session wrote: an accepted risk
+# (THREAT-MODEL.md N5) until issue #30 has a better design.
 if [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/claude-docker/default-claude" ]; then
   claude() {
     claude-docker --gh --glab "$@"
   }
   claude-local() {
-    command claude --setting-sources user "$@"
+    command claude "$@"
   }
 fi
 

@@ -93,6 +93,11 @@ Deployment facts:
   holds is built into the image and its `run.sh` runs on the host. Reason: trusted principal; the owner is
   one of its developers, works on branches in that checkout, and knows what is upstream at each install.
   Source: owner decision, 2026-12-12.
+- N5 Host Claude Code (`claude-local`, `command claude`) in a checkout a claude-docker session has written
+  loads that checkout's `.claude/settings*.json`, `.mcp.json`, skills and agents, so a container session can
+  give a later host session hooks, env, MCP approvals or instructions. Reason: accepted risk; `--setting-sources
+  user` also dropped project skills, and a better design is tracked in issue #30. Source: owner decision,
+  2026-12-17.
 
 ## Validation
 - V1 A finding names the principal (P1-P4), the input it controls, and the path from that input to the sink
@@ -201,8 +206,8 @@ Deployment facts:
   - I26 Host tooling does not run repository-local configuration that a container session wrote: `git sign`
     runs git with hooks and `core.fsmonitor` off and no pager, and refuses repo-local keys that run a program,
     choose the signing key or redirect the push; interactive shells on a claude-docker machine export
-    `core.fsmonitor=false` as command-scope config for the prompt's `git status`; `claude-local` loads only
-    user settings. Enforced: `claude-docker/bin/git-sign.sh` `hostgit`, `check_local_config`,
+    `core.fsmonitor=false` as command-scope config for the prompt's `git status`. Host Claude Code is not
+    covered: see N5. Enforced: `claude-docker/bin/git-sign.sh` `hostgit`, `check_local_config`,
     `check_origin_url`; `claude-docker/rc.sh`.
   - I18 The volume-sync helper runs with no network, as the invoking uid, with the source volume read-only.
     Enforced: `claude-docker/bin/claude-docker-sync.sh` (`--network none`, `--user`, `:ro`).

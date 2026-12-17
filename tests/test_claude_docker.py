@@ -144,11 +144,11 @@ class DockerByDefaultTests(unittest.TestCase):
                     self.run_rc(shell, True, "claude -p hi"),
                     (0, "claude-docker --gh --glab -p hi"),
                 )
-                # Only user settings: project settings in a workspace the
-                # container wrote must not give the host session hooks.
+                # Project settings and skills load, as for plain `claude`:
+                # an accepted risk, THREAT-MODEL.md N5.
                 self.assertEqual(
                     self.run_rc(shell, True, "claude-local -p hi"),
-                    (0, "claude --setting-sources user -p hi"),
+                    (0, "claude -p hi"),
                 )
 
     def test_rc_leaves_claude_alone_without_the_marker(self):

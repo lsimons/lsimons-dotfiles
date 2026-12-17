@@ -752,11 +752,9 @@ every machine but leaves `tailscale up` to the user.
   whatever checkout you `cd` into.
 - `dockerByDefault` (requires `docker`) makes `claude` in an interactive
   shell run `claude-docker --gh --glab`, and adds `claude-local` for the
-  host install. `claude-local` loads only user settings
-  (`--setting-sources user`): a project's `.claude/settings*.json` may have
-  been written by a container session, and would otherwise give the host
-  session its hooks and status line command; `command claude` runs the
-  host install with them. Both are shell functions in `claude-docker/rc.sh`, active
+  host install. `claude-local` loads project settings and skills, even a
+  `.claude/` that a container session wrote: an accepted risk for now
+  (`THREAT-MODEL.md` N5, issue #30). Both are shell functions in `claude-docker/rc.sh`, active
   while `~/.config/claude-docker/default-claude` exists; the installer
   writes that file, and removes it when the key is unset. Scripts that
   call `claude` still get the host install.
