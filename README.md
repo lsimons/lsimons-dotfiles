@@ -207,7 +207,7 @@ The installation script (`./script/install.py`) will:
 | `timeout/` | `timeout` command for macOS (via the `aisk/tap` Homebrew tap). **macOS only** — Linux coreutils already has it |
 | `tmux/` | tmux |
 | `toolbelt/` | CLI toolbelt via mise: ripgrep, fd, bat, yq, ast-grep, shellcheck, shfmt, hyperfine, typst, pandoc, cloudflared, age; plus socat and tokei from the platform package manager |
-| `topgrade/` | topgrade (automated updates) |
+| `topgrade/` | topgrade (automated updates). Before each run, `refresh_uv_tools.py` reinstalls uv tools whose local checkout has an `install:cli` mise task |
 | `uv/` | uv (Python package manager) |
 | `vivaldi/` | Vivaldi Browser (Vivaldi's apt repository on Debian/Ubuntu, which the package then maintains itself) |
 | `wordpress/` | WordPress shell environment |

@@ -368,7 +368,7 @@ and are brought back in line by hand:
 | `micro/`, `zed/` theme | Copied as-is by phase 1 |
 | `zed/settings.json.base` | Look, panel layout, `.qmd` as Markdown in `Zed-settings.json`. Not the agent/model/Copilot settings or the terminal `PATH` |
 | `zed/keymap.json.symlink` | Not used: its one binding is the macOS `` cmd-` `` |
-| `topgrade/topgrade.toml.symlink` | `gem`/`skills` disabled, `ask_retry`, `cleanup` in `topgrade.toml`. Not the containers, shell, brew or agent-skills settings |
+| `topgrade/topgrade.toml.symlink` | `gem`/`skills` disabled, `ask_retry`, `cleanup` in `topgrade.toml`. Not the containers, shell, brew or agent-skills settings, nor the uv tools pre-command |
 | `git/config.template` | Phase 2 sets the same settings and aliases with `git config --global`. Credentials stay with Git for Windows' Credential Manager; the profile sets `GIT_EDITOR` |
 | `python/pythonrc.symlink` | Not used: it imports `readline`, which Windows CPython lacks. The profile sets `PYTHON_HISTORY` to the same XDG state file |
 | `ssh/config.symlink` | Not used: it configures the 1Password agent socket, a warning Windows OpenSSH 9.5 does not have, and agent forwarding to personal hosts |
