@@ -51,6 +51,13 @@ ask_retry = false
 # Clean up temporary/old files at the end of a run.
 cleanup = true
 
+[pre_commands]
+# Reinstall uv tools that come from a local checkout with an `install:cli`
+# mise task, so the version constraints uv saved at install time match the
+# checkout's current pins before the `uv` step upgrades them. A failing
+# pre-command aborts the whole run, so the script only warns.
+"uv tools from checkouts" = "python3 ~/.dotfiles/topgrade/refresh_uv_tools.py"
+
 [commands]
 # Re-link the vendored skills collection into the shared agent locations
 # and keep the CLIs those skills drive up to date. The skills themselves

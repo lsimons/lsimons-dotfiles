@@ -62,6 +62,7 @@
     { "root": "tmux/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "toolbelt/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "topgrade/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
+    { "root": "topgrade/refresh_uv_tools.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "uv/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "vivaldi/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "zed/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
