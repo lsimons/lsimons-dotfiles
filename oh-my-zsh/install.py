@@ -25,7 +25,7 @@ from helpers import (
 # them forward to upstream HEAD, is disabled in topgrade/topgrade.toml.
 OMZ_REPO = 'https://github.com/ohmyzsh/ohmyzsh.git'
 # renovate: datasource=git-refs depName=ohmyzsh/ohmyzsh packageName=https://github.com/ohmyzsh/ohmyzsh currentValue=master
-OMZ_COMMIT = '85eb471f60886ff4344dc7ede65b247640ccb287'
+OMZ_COMMIT = 'e6e7b7e896247a4069081ed339c941a956b296e9'
 OMZ_DIR = Path.home() / '.oh-my-zsh'
 
 P10K_REPO = 'https://github.com/romkatv/powerlevel10k.git'
