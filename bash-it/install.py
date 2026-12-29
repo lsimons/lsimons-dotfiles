@@ -14,7 +14,7 @@ from helpers import ensure_pinned_checkout, info, parse_dry_run
 # `bash-it update`, is disabled in topgrade/topgrade.toml.
 BASH_IT_REPO = 'https://github.com/Bash-it/bash-it.git'
 # renovate: datasource=git-refs depName=Bash-it/bash-it packageName=https://github.com/Bash-it/bash-it currentValue=master
-BASH_IT_COMMIT = '7b3d7f618560bb3a798cd4a1f8343cd05e7eb0f7'
+BASH_IT_COMMIT = 'ffdadfe47e6e5dc4c9d13c49079c653b2523660c'
 
 
 def main():
