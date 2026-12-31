@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Installation script for Codex CLI."""
 
+import copy
 import json
 import os
 import sys
@@ -15,13 +16,80 @@ from helpers import (
     info,
     is_dry_run,
     link_directory,
-    link_file,
     parse_dry_run,
     private_overlay,
     render_agents_md,
     success,
     write_file,
 )
+
+PROXY_MODELS = (
+    {
+        "source": "azure/gpt-5-6-sol",
+        "slug": "azure/gpt-6-1-sol",
+        "display_name": "GPT-6.1 Sol (Azure)",
+        "description": "Latest frontier GPT model through the Azure proxy.",
+        "context_window": 1_050_000,
+    },
+    {
+        "source": "azure/gpt-5-6-luna",
+        "slug": "azure/gpt-6-luna",
+        "display_name": "GPT-6 Luna (Azure)",
+        "description": "Fast and affordable GPT-6 model through the Azure proxy.",
+        "context_window": 1_050_000,
+    },
+    {
+        "source": "gpt-5.5",
+        "slug": "aws/claude-5-5-opus",
+        "display_name": "Claude 5.5 Opus (AWS)",
+        "description": "Latest Claude 5.5 model through the AWS proxy.",
+        "context_window": 1_128_000,
+        "claude": True,
+    },
+    {
+        "source": "gpt-5.5",
+        "slug": "aws/claude-5-5-opus-invoke",
+        "display_name": "Claude 5.5 Opus Invoke (AWS)",
+        "description": "Latest Claude 5.5 model through the AWS proxy.",
+        "context_window": 1_128_000,
+        "claude": True,
+    },
+    {
+        "source": "gpt-5.5",
+        "slug": "aws/claude-5-5-sonnet",
+        "display_name": "Claude 5.5 Sonnet (AWS)",
+        "description": "Latest Claude 5.5 model through the AWS proxy.",
+        "context_window": 1_128_000,
+        "claude": True,
+    },
+    {
+        "source": "gpt-5.5",
+        "slug": "aws/claude-5-5-sonnet-invoke",
+        "display_name": "Claude 5.5 Sonnet Invoke (AWS)",
+        "description": "Latest Claude 5.5 model through the AWS proxy.",
+        "context_window": 1_128_000,
+        "claude": True,
+    },
+    {
+        "source": "gpt-5.5",
+        "slug": "aws/claude-5-5-haiku",
+        "display_name": "Claude 5.5 Haiku (AWS)",
+        "description": "Latest Claude 5.5 model through the AWS proxy.",
+        "context_window": 1_128_000,
+        "claude": True,
+    },
+    {
+        "source": "gpt-5.5",
+        "slug": "aws/claude-5-5-haiku-invoke",
+        "display_name": "Claude 5.5 Haiku Invoke (AWS)",
+        "description": "Latest Claude 5.5 model through the AWS proxy.",
+        "context_window": 1_128_000,
+        "claude": True,
+    },
+)
+
+GPT_INSTRUCTION_PREFIX = "You are Codex, a coding agent based on GPT-5."
+CLAUDE_INSTRUCTION_PREFIX = "You are Codex, a coding agent powered by Claude."
 
 
 def split_toml_overlay(text):
@@ -50,6 +118,52 @@ def install_codex():
     ):
         return 1
     return 0
+
+
+def render_model_catalog(topic_dir):
+    """Expand compact proxy aliases from existing, compatible model templates."""
+    catalog = json.loads((topic_dir / "models.json.base").read_text())
+    templates = {model["slug"]: model for model in catalog["models"]}
+
+    for spec in PROXY_MODELS:
+        model = copy.deepcopy(templates[spec["source"]])
+        model.update(
+            slug=spec["slug"],
+            display_name=spec["display_name"],
+            description=spec["description"],
+            context_window=spec["context_window"],
+            max_context_window=spec["context_window"],
+        )
+        if spec.get("claude"):
+            model["supported_reasoning_levels"] = model[
+                "supported_reasoning_levels"
+            ][:3]
+            model["additional_speed_tiers"] = []
+            model["service_tiers"] = []
+            model["availability_nux"] = None
+            for container, key in (
+                (model, "base_instructions"),
+                (model["model_messages"], "instructions_template"),
+            ):
+                instructions = container[key]
+                if not instructions.startswith(GPT_INSTRUCTION_PREFIX):
+                    raise ValueError(
+                        f"{spec['source']} has an unexpected instruction template"
+                    )
+                container[key] = instructions.replace(
+                    GPT_INSTRUCTION_PREFIX, CLAUDE_INSTRUCTION_PREFIX, 1
+                )
+        catalog["models"].append(model)
+
+    return json.dumps(catalog, indent=2) + "\n"
+
+
+def write_model_catalog(codex_dir, topic_dir):
+    """Write the expanded Codex model catalog, replacing the legacy symlink."""
+    models_path = codex_dir / "models.json"
+    if models_path.is_symlink() and not is_dry_run():
+        models_path.unlink()
+    write_file(models_path, render_model_catalog(topic_dir))
 
 
 def write_config(codex_dir, topic_dir):
@@ -101,7 +215,7 @@ def configure_codex():
     render_agents_md(agents_md)
     if not write_config(codex_dir, topic_dir):
         return False
-    link_file(dotfiles / "codex" / "models.json.symlink", codex_dir / "models.json")
+    write_model_catalog(codex_dir, topic_dir)
     link_directory(dotfiles / "codex" / "rules", codex_dir / "rules")
     link_directory(SKILLS_DIR, codex_dir / "skills")
     return True
