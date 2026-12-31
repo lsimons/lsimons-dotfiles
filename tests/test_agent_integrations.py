@@ -407,7 +407,7 @@ class NodeReleaseAgeTests(unittest.TestCase):
             ):
                 module.write_settings(settings_json)
             written = json.loads(write_file.call_args.args[1])
-        self.assertEqual(written, {"effortLevel": "m", **module.MANAGED_SETTINGS})
+        self.assertEqual(written, {"effortLevel": "m", **module.managed_settings()})
         self.assertIs(written["includeCoAuthoredBy"], False)
 
     def test_copilot_nested_settings_keep_other_keys(self):
@@ -420,6 +420,40 @@ class NodeReleaseAgeTests(unittest.TestCase):
 
         self.assertTrue(merged["footer"]["showQuota"])
         self.assertFalse(merged["footer"]["showBranch"])
+
+    def test_copilot_guardrails_follow_claude_code(self):
+        module = load_module("copilot_install_test", REPO_ROOT / "copilot/install.py")
+
+        rules = module.deny_tool_rules()
+
+        self.assertIn("shell(git reset --hard:*)", rules)
+        self.assertIn("shell(git clean -f:*)", rules)
+        self.assertFalse([rule for rule in rules if "*-delete" in rule])
+        self.assertIn("find *-delete*", module.judge_instructions())
+
+    def test_copilot_sandbox_paths_added_by_hand_are_kept(self):
+        module = load_module("copilot_install_test", REPO_ROOT / "copilot/install.py")
+
+        merged = module.merge_settings(
+            {"readonlyPaths": ["~/mine"]}, {"readonlyPaths": ["~/managed"]}
+        )
+
+        self.assertEqual(merged["readonlyPaths"], ["~/mine", "~/managed"])
+
+    def test_copilot_sandbox_is_left_to_the_user_and_hides_the_signing_key(self):
+        module = load_module("copilot_install_test", REPO_ROOT / "copilot/install.py")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            ssh = Path(tmpdir) / ".ssh"
+            ssh.mkdir()
+            (ssh / "config.ai").write_text("IdentityFile ~/.ssh/ai_key\n")
+            (ssh / "ai_key").write_text("private")
+            (ssh / "ai_key.pub").write_text("public")
+
+            sandbox = module.sandbox_settings(Path(tmpdir))
+
+        self.assertNotIn("enabled", sandbox)
+        readonly = sandbox["userPolicy"]["filesystem"]["readonlyPaths"]
+        self.assertEqual(readonly, ["~/.ssh/config.ai", "~/.ssh/ai_key.pub"])
 
     def test_copilot_settings_with_comments_are_left_alone(self):
         module = load_module("copilot_install_test", REPO_ROOT / "copilot/install.py")
