@@ -8,8 +8,8 @@ web_search = "cached"
 [sandbox_workspace_write]
 network_access = true
 
-[features]
-multi_agent = true
+[agents]
+enabled = true
 
 [features.network_proxy]
 enabled = true

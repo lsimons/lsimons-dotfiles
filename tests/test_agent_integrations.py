@@ -22,6 +22,11 @@ def load_module(name, path):
 
 
 class DeterministicAgentIntegrationTests(unittest.TestCase):
+    def test_codex_enables_agents_without_deprecated_feature_flag(self):
+        config = tomllib.loads((REPO_ROOT / "codex/config.toml.base").read_text())
+        self.assertTrue(config["agents"]["enabled"])
+        self.assertNotIn("multi_agent", config["features"])
+
     def test_opencode_public_config_leaves_provider_to_private_overlay(self):
         config = json.loads((REPO_ROOT / "opencode/opencode.json.symlink").read_text())
         for key in ("provider", "model", "small_model"):
