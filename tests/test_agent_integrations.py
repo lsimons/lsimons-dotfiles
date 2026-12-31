@@ -396,6 +396,32 @@ class NodeReleaseAgeTests(unittest.TestCase):
             theme = json.loads((REPO_ROOT / "antigravity/themes" / f"{name}.json").read_text())
             self.assertEqual((theme["name"], theme["light"]), (name, light))
 
+    def test_copilot_settings_are_managed_and_others_kept(self):
+        module = load_module("copilot_install_test", REPO_ROOT / "copilot/install.py")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            settings_json = Path(tmpdir) / "settings.json"
+            settings_json.write_text(json.dumps({"model": "m", "theme": "auto"}))
+            with (
+                patch.object(module, "write_file") as write_file,
+                patch.object(module, "success"),
+            ):
+                module.write_settings(settings_json)
+            written = json.loads(write_file.call_args.args[1])
+        self.assertEqual(written, {"model": "m", **module.MANAGED_SETTINGS})
+        self.assertIs(written["includeCoAuthoredBy"], False)
+
+    def test_copilot_settings_with_comments_are_left_alone(self):
+        module = load_module("copilot_install_test", REPO_ROOT / "copilot/install.py")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            settings_json = Path(tmpdir) / "settings.json"
+            settings_json.write_text('// mine\n{"model": "m"}\n')
+            with (
+                patch.object(module, "write_file") as write_file,
+                patch.object(module, "warn"),
+            ):
+                module.write_settings(settings_json)
+        write_file.assert_not_called()
+
     def test_gemini_cleanup_leaves_what_antigravity_shares(self):
         module = load_module("gemini_install_test", REPO_ROOT / "gemini/install.py")
         with tempfile.TemporaryDirectory() as tmpdir:

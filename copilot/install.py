@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Installation script for GitHub Copilot CLI"""
 
+import json
 import sys
 from pathlib import Path
 
@@ -9,11 +10,50 @@ from helpers import (
     SKILLS_DIR,
     ensure_package,
     info,
+    install_symlinks,
     is_dry_run,
     link_directory,
     parse_dry_run,
     render_agents_md,
+    success,
+    warn,
+    write_file,
 )
+
+# The keys of Copilot CLI's settings.json that these dotfiles own.
+MANAGED_SETTINGS = {
+    # Off, or Copilot adds its own Co-authored-by trailer, which fights the
+    # attribution line in the compiled instructions.
+    "includeCoAuthoredBy": False,
+    # "default" uses the terminal's own ANSI colours, so Ghostty's LSD Warm
+    # themes carry over. Copilot has no custom theme files.
+    "theme": "default",
+    # A model approves the requests it judges safe (costs AI credits). It is
+    # not a security boundary.
+    "defaultPermissionMode": "assisted",
+    "statusLine": {"type": "command", "command": "~/.copilot/statusline.sh"},
+}
+
+
+def write_settings(settings_json):
+    """Set MANAGED_SETTINGS and leave the other keys alone.
+
+    Copilot writes other keys (model, allowedUrls, ...) itself. It reads the
+    file as JSONC; one with comments is left untouched, to keep them.
+    """
+    settings = {}
+    if settings_json.exists():
+        try:
+            settings = json.loads(settings_json.read_text())
+        except json.JSONDecodeError:
+            warn(f"{settings_json} is not plain JSON; not changing it")
+            return
+    updated = {**settings, **MANAGED_SETTINGS}
+    if updated == settings:
+        success("Copilot CLI settings already up to date")
+        return
+    write_file(settings_json, json.dumps(updated, indent=2) + "\n", mode=0o600)
+    success("Updated Copilot CLI settings")
 
 
 def install_copilot_cli():
@@ -31,7 +71,7 @@ def install_copilot_cli():
 
 
 def configure_copilot():
-    """Configure copilot-instructions.md symlink"""
+    """Link the instructions, skills and status line, and write settings."""
     home = Path.home()
     copilot_dir = home / ".copilot"
     instructions_md = copilot_dir / "copilot-instructions.md"
@@ -42,6 +82,8 @@ def configure_copilot():
 
     render_agents_md(instructions_md)
     link_directory(SKILLS_DIR, copilot_dir / "skills")
+    install_symlinks(Path(__file__).resolve().parent)
+    write_settings(copilot_dir / "settings.json")
 
 
 def main():

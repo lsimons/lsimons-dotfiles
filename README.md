@@ -167,7 +167,7 @@ The installation script (`./script/install.py`) will:
 | `claude-docker/` | [claude-docker](https://github.com/schubergphilis/claude-docker): checkout in `~/git/sbp/claude-docker`, a `claude-docker` wrapper on PATH, `~/.claude/settings.docker.json`, the `claude-code:local` image, and a personal `claude-code-lsimons:local` image on top of it with mise. **Opt-in per machine** via `claude.docker` |
 | `colors/` | `pastel` color CLI + docs for theme/palette files across tools |
 | `codex/` | OpenAI Codex CLI and configuration |
-| `copilot/` | GitHub Copilot CLI (git-config-ai routing) |
+| `copilot/` | GitHub Copilot CLI: agent instructions, skills, Assisted Permissions by default, no `Co-authored-by` trailer, the terminal's colours as theme, git-config-ai routing, and a status line with context and AI credits used |
 | `docker/` | Rancher Desktop on macOS; the docker engine, compose and buildx on Linux |
 | `dock/` | Pins apps to the macOS Dock via dockutil (runs last). **macOS only** |
 | `gemini/` | Uninstalls Gemini CLI (replaced by `antigravity/`) and moves its own files in `~/.gemini` to `~/.dotfiles-backup/` |
@@ -182,7 +182,7 @@ The installation script (`./script/install.py`) will:
 | `git/` | Git + credential helpers (`gh` for GitHub, `glab` per GitLab host, Git Credential Manager for Azure DevOps: Homebrew, or upstream's release through mise on Debian/Ubuntu), git-filter-repo, Git LFS (installed and initialized) |
 | `herdr/` | herdr terminal agent multiplexer + LSD Warm Light theme |
 | `jdk/` | OpenJDK (via mise) |
-| `jq/` | jq JSON processor (used by the Claude statusline) |
+| `jq/` | jq JSON processor (used by the coding-agent status lines) |
 | `memex/` | memex agent-transcript search + its herdr plugin |
 | `micro/` | [micro](https://micro-editor.github.io/) terminal editor with the LSD Warm Light (default) and LSD Warm Dark colorschemes. Also installed on Windows via Scoop + `windows/bootstrap-phase1.ps1` |
 | `mise/` | mise (polyglot tool version manager) |
