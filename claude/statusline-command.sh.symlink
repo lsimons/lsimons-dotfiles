@@ -72,7 +72,7 @@ if command -v ccusage >/dev/null 2>&1; then
       umask 077
       temp_file=$(mktemp "${cache_file}.XXXXXX") || exit 1
       trap 'rm -f "$temp_file"' EXIT
-      ccusage monthly --json >"$temp_file" 2>/dev/null \
+      ccusage claude monthly --json >"$temp_file" 2>/dev/null \
         && mv "$temp_file" "$cache_file"
     ) >/dev/null 2>&1 &
     disown 2>/dev/null

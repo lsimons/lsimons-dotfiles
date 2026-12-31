@@ -64,7 +64,7 @@ if (Get-Command ccusage -ErrorAction SilentlyContinue) {
     # The cache path travels via the environment: the child inherits it, and it
     # avoids quoting the path inside the command string.
     $env:CLAUDE_CCUSAGE_CACHE = $cacheFile
-    $refresh = '$t = "$env:CLAUDE_CCUSAGE_CACHE.$PID"; ccusage monthly --json > $t 2>$null; if ($LASTEXITCODE -eq 0 -and (Get-Item $t).Length -gt 0) { Move-Item -Force $t $env:CLAUDE_CCUSAGE_CACHE } else { Remove-Item -Force -ErrorAction SilentlyContinue $t }'
+    $refresh = '$t = "$env:CLAUDE_CCUSAGE_CACHE.$PID"; ccusage claude monthly --json > $t 2>$null; if ($LASTEXITCODE -eq 0 -and (Get-Item $t).Length -gt 0) { Move-Item -Force $t $env:CLAUDE_CCUSAGE_CACHE } else { Remove-Item -Force -ErrorAction SilentlyContinue $t }'
     # Start-Process does not quote its arguments, so pass the command encoded.
     $encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($refresh))
     Start-Process -FilePath pwsh -WindowStyle Hidden `

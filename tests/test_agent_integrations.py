@@ -371,7 +371,21 @@ class NodeReleaseAgeTests(unittest.TestCase):
             ):
                 module.write_settings(settings_json)
             written = json.loads(write_file.call_args.args[1])
+        permissions = written.pop("permissions")
         self.assertEqual(written, {"trustedWorkspaces": ["/x"], **module.MANAGED_SETTINGS})
+        self.assertIn("command(git reset --hard)", permissions["deny"])
+        self.assertIn("command(gh secret set)", permissions["ask"])
+
+    def test_antigravity_rules_are_translated_from_claude(self):
+        module = load_module("antigravity_install_test", REPO_ROOT / "antigravity/install.py")
+        self.assertEqual(module.agy_rule("Bash(gh auth token *)"), "command(gh auth token)")
+        self.assertEqual(module.agy_rule("Bash(git clean -f*)"), "command(regex:git clean \\-f.*)")
+        self.assertEqual(module.agy_rule("mcp__*"), "mcp(*)")
+        for untranslatable in ("Bash(find *-delete*)", "Bash(gh api *DELETE*)", "CronList"):
+            self.assertIsNone(module.agy_rule(untranslatable), untranslatable)
+        kept = module.add_permission_rules({"allow": ["command(ls)"], "deny": ["command(x)"]})
+        self.assertEqual(kept["allow"], ["command(ls)"])
+        self.assertEqual(kept["deny"][0], "command(x)")
 
     def test_antigravity_settings_name_themes_that_exist(self):
         # agy ignores all of settings.json, the sandbox included, when a

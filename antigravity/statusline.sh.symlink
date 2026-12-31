@@ -49,10 +49,19 @@ if [ -n "$used_pct" ]; then
     if [ "$i" -lt $(( used_int / 10 )) ]; then bar="${bar}█"; else bar="${bar}░"; fi
   done
 
+  # used_percentage counts towards the compaction ceiling, not the model's
+  # context_window_size. The ceiling is only known here when the override
+  # (see rc.sh) sets it: 300000, 300K, 0.5M or 80%.
   tokens_str="${used_int}%"
-  if [ -n "$context_size" ]; then
-    total_k=$(( (context_size + 500) / 1000 ))
-    tokens_str="$(( total_k * used_int / 100 ))k/${total_k}k"
+  ceiling=$(awk -v v="${AGY_CLI_AUTO_COMPACT_OVERRIDE:-}" -v size="${context_size:-0}" 'BEGIN {
+    n = v + 0
+    if (v ~ /[Kk]$/) n *= 1000
+    else if (v ~ /[Mm]$/) n *= 1000000
+    else if (v ~ /%$/) n = size * n / 100
+    printf "%.0f", n / 1000
+  }')
+  if [ "$ceiling" -gt 0 ]; then
+    tokens_str="$(( ceiling * used_int / 100 ))k/${ceiling}k"
   fi
   context_str="${ctx_color}${bar}${RESET} ${DIM}${tokens_str}${RESET}"
 fi

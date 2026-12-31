@@ -2,6 +2,7 @@
 """Installation script for Google Antigravity CLI (`agy`)"""
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -32,12 +33,53 @@ MANAGED_SETTINGS = {
     'colorScheme': 'adaptive',
     'lightColorScheme': 'lsd-warm-light',
     'darkColorScheme': 'lsd-warm-dark',
+    'notifications': True,
     'statusLine': {'type': 'command', 'command': '~/.gemini/antigravity-cli/statusline.sh'},
 }
 
 
+# Claude Code's guardrails are the source for agy's.
+CLAUDE_SETTINGS = Path(__file__).resolve().parent.parent / 'claude' / 'settings.json.base'
+
+
+def agy_rule(claude_rule):
+    """The agy permission rule for a Claude Code one, or None if it has none.
+
+    agy matches a command by its leading words; `regex:` makes each word an
+    anchored regular expression. Neither can say "this flag anywhere", so a
+    rule with a wildcard before its last word has no equivalent.
+    """
+    if claude_rule == 'mcp__*':
+        return 'mcp(*)'
+    if not (claude_rule.startswith('Bash(') and claude_rule.endswith(')')):
+        return None
+    words = claude_rule[len('Bash('):-1].removesuffix(' *').split(' ')
+    if any('*' in word for word in words[:-1]) or words[-1].startswith('*'):
+        return None
+    if not any('*' in word for word in words):
+        return f"command({' '.join(words)})"
+    pattern = ' '.join(re.escape(word).replace(r'\*', '.*') for word in words)
+    return f'command(regex:{pattern})'
+
+
+def add_permission_rules(permissions):
+    """`permissions` with Claude Code's deny and ask rules added.
+
+    Rules already there stay, including ones added with /permissions.
+    """
+    claude = json.loads(CLAUDE_SETTINGS.read_text())['permissions']
+    merged = dict(permissions)
+    for kind in ('deny', 'ask'):
+        rules = list(merged.get(kind, []))
+        for rule in filter(None, map(agy_rule, claude[kind])):
+            if rule not in rules:
+                rules.append(rule)
+        merged[kind] = rules
+    return merged
+
+
 def write_settings(settings_json):
-    """Set MANAGED_SETTINGS in settings.json and leave the rest alone.
+    """Set MANAGED_SETTINGS and the permission rules; leave the rest alone.
 
     agy writes other keys (trusted workspaces, model, ...) itself.
     """
@@ -48,10 +90,12 @@ def write_settings(settings_json):
         except json.JSONDecodeError:
             warn(f"{settings_json} is not plain JSON; not changing it")
             return
-    if all(settings.get(key) == value for key, value in MANAGED_SETTINGS.items()):
+    updated = {**settings, **MANAGED_SETTINGS}
+    updated['permissions'] = add_permission_rules(settings.get('permissions', {}))
+    if updated == settings:
         success("Antigravity CLI settings already up to date")
         return
-    settings.update(MANAGED_SETTINGS)
+    settings = updated
     write_file(settings_json, json.dumps(settings, indent=2) + '\n')
     success("Updated Antigravity CLI settings")
 
