@@ -1,90 +1,106 @@
 #!/usr/bin/env python3
-"""Installation script for Gemini CLI"""
+"""Uninstall Gemini CLI, which Antigravity CLI replaces (see antigravity/)."""
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'script'))
 from helpers import (
     SKILLS_DIR,
-    brew_is_installed,
+    backup_file,
     brew_uninstall,
+    command_exists,
+    dry,
     error,
     info,
-    install_npm_tool,
     is_dry_run,
-    link_directory,
+    npm_global_installed,
+    npm_uninstall_global,
     parse_dry_run,
-    render_agents_md,
     success,
-    warn,
-    write_file,
 )
 
-# Installed through mise's npm backend so the 7-day minimum_release_age
-# applies. Below 1.0 every minor may break, so the prefix is major.minor
-# (see install_npm_tool). Renovate bumps it.
-GEMINI_SPEC = 'npm:@google/gemini-cli@0.72'
+PACKAGE = '@google/gemini-cli'
+MISE_TOOL = f'npm:{PACKAGE}'
+
+# What Gemini CLI alone keeps in ~/.gemini. Antigravity shares the directory,
+# so GEMINI.md, config/ and antigravity-cli/ must stay where they are.
+GEMINI_ONLY = (
+    'settings.json',
+    'oauth_creds.json',
+    'google_accounts.json',
+    'state.json',
+    'projects.json',
+    'trustedFolders.json',
+    'history',
+    'tmp',
+)
 
 
-def disable_auto_update(settings_json):
-    """Set general.enableAutoUpdate to false in ~/.gemini/settings.json.
-
-    Gemini CLI updates itself on start-up. For any install it does not
-    recognise as Homebrew, pnpm, yarn, bun or Volta (a mise npm tool
-    included) it runs `npm install -g @google/gemini-cli@latest`, which
-    would put an unpinned copy without the release-age soak back into the
-    active node. mise upgrades it instead. Only this one key is managed;
-    the rest of the file is left alone.
-    """
-    settings = {}
-    if settings_json.exists():
-        try:
-            settings = json.loads(settings_json.read_text())
-        except json.JSONDecodeError:
-            warn(f"{settings_json} is not plain JSON; set general.enableAutoUpdate to false by hand")
-            return
-    general = settings.setdefault('general', {})
-    if general.get('enableAutoUpdate') is False:
-        success("Gemini CLI auto-update already off")
-        return
-    general['enableAutoUpdate'] = False
-    write_file(settings_json, json.dumps(settings, indent=2) + '\n')
-    success("Turned off Gemini CLI auto-update")
+def mise_has_gemini():
+    """True if mise has Gemini CLI installed or requested."""
+    result = subprocess.run(
+        ['mise', 'ls', '--json', MISE_TOOL], capture_output=True, text=True, check=True
+    )
+    return bool(json.loads(result.stdout))
 
 
-def configure_gemini():
-    home = Path.home()
-    gemini_dir = home / '.gemini'
-    gemini_md = gemini_dir / 'GEMINI.md'
+def uninstall_mise_tool():
+    if is_dry_run():
+        dry(f"would remove {MISE_TOOL} from mise if present")
+        return True
+    if not command_exists('mise') or not mise_has_gemini():
+        return True
+    info("Removing the mise Gemini CLI...")
+    # unuse drops it from the global config and prunes it; uninstall catches
+    # an installed version that the global config no longer names.
+    subprocess.run(['mise', 'unuse', '-g', MISE_TOOL], check=True)
+    if mise_has_gemini():
+        subprocess.run(['mise', 'uninstall', '--all', MISE_TOOL], check=True)
+    return True
 
-    if not is_dry_run():
-        gemini_dir.mkdir(parents=True, exist_ok=True)
 
-    render_agents_md(gemini_md)
-    link_directory(SKILLS_DIR, gemini_dir / 'skills')
-    disable_auto_update(gemini_dir / 'settings.json')
+def uninstall_gemini():
+    """Remove every way an earlier version of these dotfiles installed it."""
+    ok = brew_uninstall('gemini-cli')
+    try:
+        ok = uninstall_mise_tool() and ok
+    except (subprocess.CalledProcessError, json.JSONDecodeError) as exc:
+        error(f"Could not remove {MISE_TOOL}: {exc}")
+        ok = False
+    if npm_global_installed(PACKAGE):
+        ok = npm_uninstall_global(PACKAGE) and ok
+    return ok
+
+
+def clean_settings(gemini_dir):
+    """Move Gemini CLI's own files to the dotfiles backup directory."""
+    for name in GEMINI_ONLY:
+        backup_file(gemini_dir / name)
+
+    # The CLI-only skills link; antigravity/ links config/skills instead, and
+    # agy would read both. Anything else at that path is not ours to move.
+    skills = gemini_dir / 'skills'
+    if skills.is_symlink() and skills.resolve() == SKILLS_DIR.resolve():
+        if is_dry_run():
+            dry(f"would remove {skills}")
+        else:
+            skills.unlink()
+            info(f"Removed {skills}")
 
 
 def main():
     parse_dry_run()
-    info("Installing Gemini CLI...")
+    info("Removing Gemini CLI...")
 
-    # Migrate away from the Homebrew gemini-cli, which has a hard-coded
-    # /opt/homebrew/opt/node shebang that breaks once node is managed by mise.
-    if brew_is_installed('gemini-cli'):
-        info("Removing Homebrew gemini-cli (replacing with the mise npm tool)...")
-        if not brew_uninstall('gemini-cli'):
-            warn("Failed to uninstall Homebrew gemini-cli; continuing anyway")
-
-    if install_npm_tool(GEMINI_SPEC):
-        success("Gemini CLI installed")
-    else:
-        error("Failed to install Gemini CLI")
+    if not uninstall_gemini():
+        error("Failed to uninstall Gemini CLI")
         return 1
 
-    configure_gemini()
+    clean_settings(Path.home() / '.gemini')
+    success("Gemini CLI removed")
     return 0
 
 

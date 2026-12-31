@@ -155,6 +155,7 @@ The installation script (`./script/install.py`) will:
 | `agents/` | Shared coding-agent instructions, links to the [lsimons-skills](https://github.com/lsimons/lsimons-skills) collection, repository config sync, and the `agent-browser` CLI (mise npm tool) |
 | `agentsview/` | [AgentsView](https://www.agentsview.io) browser for past coding-agent sessions (Homebrew cask, mise on Debian/Ubuntu) |
 | `ansible/` | Ansible and related tools |
+| `antigravity/` | Google Antigravity CLI (`agy`; Homebrew cask, mise on Debian/Ubuntu): agent instructions, skills, terminal sandbox, git-config-ai routing |
 | `aws/` | AWS CLI (`awscli`) + default `~/.aws/config`; `saml2aws` configured with the Browser provider for Okta OIE, with Chromium pre-fetched by a version-pinned Playwright run through `mise exec` |
 | `azure/` | Azure CLI (`az`) |
 | `bash/` | Bash configuration and directories |
@@ -168,7 +169,7 @@ The installation script (`./script/install.py`) will:
 | `copilot/` | GitHub Copilot CLI (git-config-ai routing) |
 | `docker/` | Rancher Desktop on macOS; the docker engine, compose and buildx on Linux |
 | `dock/` | Pins apps to the macOS Dock via dockutil (runs last). **macOS only** |
-| `gemini/` | Gemini CLI (mise npm tool; its self-update is turned off so mise does the upgrades) |
+| `gemini/` | Uninstalls Gemini CLI (replaced by `antigravity/`) and moves its own files in `~/.gemini` to `~/.dotfiles-backup/` |
 | `fnox/` | fnox (1Password secret injection, via mise) |
 | `fonts/` | Fonts (Cascadia Code, Iosevka, JetBrains Mono, Lilex, Lilex Nerd Font). On Debian/Ubuntu, Lilex Nerd Font comes from the pinned Nerd Fonts release into `~/.local/share/fonts`; plain Lilex has no package there. **Desktop only** |
 | `gh/` | GitHub CLI + extensions (`gh stack`) |
@@ -283,7 +284,7 @@ failed" into warnings, which is how the topics for software with no
 aarch64 Linux build — Ghostty, Zed, Vivaldi, Quarto — avoid failing the
 whole run.
 
-npm command-line tools (ccusage, Gemini CLI, openspec, pi,
+npm command-line tools (ccusage, openspec, pi,
 agent-browser) are mise npm-backend tools rather than `npm install -g`
 packages. Install one with `install_npm_tool("npm:<package>@<version>")`,
 which runs `mise use -g` and removes any copy an earlier `npm install -g`
@@ -291,7 +292,7 @@ left behind:
 
 ```python
 install_npm_tool("npm:ccusage@20")
-install_npm_tool("npm:@google/gemini-cli@0.72")
+install_npm_tool("npm:@fission-ai/openspec@2")
 ```
 
 The version is a prefix on purpose: a major, or major.minor below 1.0.

@@ -19,7 +19,7 @@ Deployment facts:
   `machines/<hostname>.json` in the private overlay (`script/helpers.py` `get_machine_config`). A shared multi-user machine is
   not a target, but is in scope as a hostile-neighbour case.
 - `.github/workflows/ci.yml` references no repository secrets and sets `permissions: contents: read`.
-- Coding agents (Claude Code, Codex, OpenCode, Gemini, Copilot, pi) are used on third-party repositories,
+- Coding agents (Claude Code, Codex, OpenCode, Antigravity, Copilot, pi) are used on third-party repositories,
   not only the owner's own.
 - An enrolled machine can be employer-owned (for example a dedicated build machine for open source
   projects) while holding no work content. Its `machines/*.json` naming only personal accounts and vaults
@@ -169,7 +169,7 @@ Deployment facts:
   `/etc/ssh/sshd_config.d/`, `eval "$cred_output"` in agent wrappers
 
 ### S3 Coding-agent configuration and permissions
-- paths: `claude/**`, `codex/**`, `opencode/**`, `gemini/**`, `copilot/**`, `pi-coding-agent/**`,
+- paths: `claude/**`, `codex/**`, `opencode/**`, `antigravity/**`, `gemini/**`, `copilot/**`, `pi-coding-agent/**`,
   `agents/**`
 - reached by: P2, P5
 - input: prompt text in repositories the agents open; `.mise.toml` task names read by

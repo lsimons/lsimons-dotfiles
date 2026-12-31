@@ -34,8 +34,8 @@ ignore_failures = ["containers"]
 # keeps the window, because `npm update -g` moves to the newest release
 # that passes it, across majors. So install hand-picked globals with
 # `pnpm add -g <pkg>@^N` or `mise use -g npm:<pkg>@N`, not npm. The npm
-# CLIs the topics install (ccusage, gemini, openspec, pi, agent-browser)
-# are mise npm tools, which the `mise` step upgrades within their pinned
+# CLIs the topics install (ccusage, openspec, pi, agent-browser) are
+# mise npm tools, which the `mise` step upgrades within their pinned
 # versions and after mise's own minimum_release_age.
 #
 # The `shell` step updates shell frameworks in place, Oh My Zsh and

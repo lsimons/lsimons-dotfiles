@@ -108,8 +108,8 @@ class DeterministicAgentIntegrationTests(unittest.TestCase):
         self.assertIn(f"'{module.DEFAULT_ATTRIBUTION}'", installer)
         self.assertIn(f"'{module.BOT_ATTRIBUTION}'", installer)
 
-    def test_gemini_routes_git_through_ai_config(self):
-        shell_config = (REPO_ROOT / "gemini/rc.sh").read_text()
+    def test_antigravity_routes_git_through_ai_config(self):
+        shell_config = (REPO_ROOT / "antigravity/rc.sh").read_text()
         self.assertIn("GIT_CONFIG_GLOBAL=", shell_config)
         self.assertIn("/git/config.ai", shell_config)
 
@@ -120,7 +120,7 @@ class DeterministicAgentIntegrationTests(unittest.TestCase):
             "pi-coding-agent",
             "copilot",
             "claude",
-            "gemini",
+            "antigravity",
         )
         for topic in topics:
             dependencies = set(
@@ -211,7 +211,7 @@ class NpmToolTests(unittest.TestCase):
                 with self.subTest(spec=match.group(0), path=path.name):
                     self.assertRegex(version, r"^(0\.\d+|[1-9]\d*)$")
 
-        self.assertGreaterEqual(found, 7)
+        self.assertGreaterEqual(found, 6)
 
     def test_renovate_tracks_every_npm_spec(self):
         manager = next(
@@ -360,21 +360,40 @@ class NodeReleaseAgeTests(unittest.TestCase):
             )
         run.assert_not_called()
 
-    def test_gemini_auto_update_is_turned_off_and_other_settings_kept(self):
-        module = load_module("gemini_install_test", REPO_ROOT / "gemini/install.py")
+    def test_antigravity_sandbox_is_turned_on_and_other_settings_kept(self):
+        module = load_module("antigravity_install_test", REPO_ROOT / "antigravity/install.py")
         with tempfile.TemporaryDirectory() as tmpdir:
             settings_json = Path(tmpdir) / "settings.json"
-            settings_json.write_text(json.dumps({"general": {"vimMode": True}, "x": 1}))
+            settings_json.write_text(json.dumps({"trustedWorkspaces": ["/x"]}))
             with (
                 patch.object(module, "write_file") as write_file,
                 patch.object(module, "success"),
             ):
-                module.disable_auto_update(settings_json)
+                module.enable_sandbox(settings_json)
             written = json.loads(write_file.call_args.args[1])
         self.assertEqual(
-            written, {"general": {"vimMode": True, "enableAutoUpdate": False}, "x": 1}
+            written, {"trustedWorkspaces": ["/x"], "enableTerminalSandbox": True}
         )
 
+    def test_gemini_cleanup_leaves_what_antigravity_shares(self):
+        module = load_module("gemini_install_test", REPO_ROOT / "gemini/install.py")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            gemini_dir = Path(tmpdir) / ".gemini"
+            shared = ["GEMINI.md", "config/config.json", "antigravity-cli/settings.json"]
+            for name in [*shared, "settings.json", "oauth_creds.json"]:
+                (gemini_dir / name).parent.mkdir(parents=True, exist_ok=True)
+                (gemini_dir / name).write_text("{}")
+            (gemini_dir / "skills").symlink_to(module.SKILLS_DIR)
+            with (
+                patch.object(module, "backup_file") as backup_file,
+                patch.object(module, "is_dry_run", return_value=False),
+                patch.object(module, "info"),
+            ):
+                module.clean_settings(gemini_dir)
+            moved = {c.args[0].relative_to(gemini_dir).as_posix() for c in backup_file.call_args_list}
+            self.assertFalse((gemini_dir / "skills").is_symlink())
+        self.assertTrue({"settings.json", "oauth_creds.json"} <= moved)
+        self.assertFalse(moved & {"GEMINI.md", "config", "antigravity-cli"})
 
 
 def codex_rules(path):

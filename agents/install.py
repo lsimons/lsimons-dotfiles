@@ -6,7 +6,7 @@ This script only links that collection into the shared locations read by
 agents without a dedicated topic, and installs the CLIs that some of those
 skills shell out to.
 
-The per-agent topics (claude, codex, copilot, gemini, opencode,
+The per-agent topics (antigravity, claude, codex, copilot, opencode,
 pi-coding-agent) link the same directory into their own configuration.
 """
 

@@ -23,7 +23,7 @@ which vendors the full collection in its `skills/` directory. It is expected
 to be checked out next to this repository, at `../lsimons-skills`.
 
 Everything in this repository only links to that directory. The `claude`,
-`codex`, `copilot`, `gemini` and `opencode` topics link it to their
+`antigravity`, `codex`, `copilot` and `opencode` topics link it to their
 agent-specific global skills directory, `pi-coding-agent` points its config at
 it, and `install.py` links it to `~/.agents/skills` and
 `$XDG_CONFIG_HOME/agents/skills` so agents without a dedicated topic (Zed,
