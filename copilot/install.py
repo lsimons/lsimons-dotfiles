@@ -10,6 +10,7 @@ from helpers import (
     SKILLS_DIR,
     ensure_package,
     info,
+    install_npm_tool,
     install_symlinks,
     is_dry_run,
     link_directory,
@@ -19,6 +20,9 @@ from helpers import (
     warn,
     write_file,
 )
+
+# Powers the monthly $-spend segment in the status line, as for Claude Code.
+CCUSAGE_SPEC = "npm:ccusage@20"
 
 # The keys of Copilot CLI's settings.json that these dotfiles own.
 MANAGED_SETTINGS = {
@@ -93,6 +97,9 @@ def main():
     result = install_copilot_cli()
     if result != 0:
         return result
+
+    if not install_npm_tool(CCUSAGE_SPEC):
+        warn("Failed to install ccusage; status line monthly cost will be hidden")
 
     configure_copilot()
     return 0

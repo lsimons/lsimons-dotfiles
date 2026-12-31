@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # GitHub Copilot CLI status line script
 # Reads JSON from stdin and prints: model, directory and branch | context |
-# AI credits used this session. The Copilot twin of
+# spend this session and this month. The Copilot twin of
 # claude/statusline-command.sh.
 
 input=$(cat)
@@ -15,7 +15,7 @@ cwd=$(field '.workspace.current_dir // .cwd')
 used_pct=$(field '.context_window.current_context_used_percentage')
 used_tokens=$(field '.context_window.current_context_tokens')
 context_size=$(field '.context_window.displayed_context_limit')
-ai_used=$(field '.ai_used.formatted')
+nano_aiu=$(field '.ai_used.total_nano_aiu')
 
 RESET=$'\033[0m'
 DIM=$'\033[2m'
@@ -56,8 +56,52 @@ if [ -n "$used_pct" ]; then
   context_str="${ctx_color}${bar}${RESET} ${DIM}${tokens_str}${RESET}"
 fi
 
+# Monthly $ spend via ccusage, from the AI credits Copilot records on this
+# machine (cached; refreshed in the background every 5 min). ccusage sends
+# usage pings unless told not to.
+export CCUSAGE_TELEMETRY_DISABLED=1
+month_str=""
+if command -v ccusage >/dev/null 2>&1; then
+  cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/copilot"
+  mkdir -p "$cache_dir" 2>/dev/null
+  cache_file="$cache_dir/ccusage-monthly.json"
+  now=$(date +%s)
+  # GNU stat first: `stat -f` means something else there.
+  mtime=$(stat -c %Y "$cache_file" 2>/dev/null || stat -f %m "$cache_file" 2>/dev/null || echo 0)
+  if [ ! -s "$cache_file" ] || [ $(( now - mtime )) -gt 300 ]; then
+    (
+      umask 077
+      temp_file=$(mktemp "${cache_file}.XXXXXX") || exit 1
+      trap 'rm -f "$temp_file"' EXIT
+      ccusage copilot monthly --json >"$temp_file" 2>/dev/null \
+        && mv "$temp_file" "$cache_file"
+    ) >/dev/null 2>&1 &
+    disown 2>/dev/null
+  fi
+  if [ -s "$cache_file" ]; then
+    monthly_cost=$(jq -r --arg m "$(date +%Y-%m)" \
+      '.monthly[]? | select((.period // .month) == $m) | .totalCost // empty' \
+      "$cache_file" 2>/dev/null | head -1)
+    if [ -n "$monthly_cost" ]; then
+      cost_int=$(printf '%.0f' "$monthly_cost" 2>/dev/null || echo 0)
+      if   [ "$cost_int" -ge 1250 ]; then cost_color="$RED"
+      elif [ "$cost_int" -ge 750 ];  then cost_color="$YELLOW"
+      else                                cost_color="$GREEN"
+      fi
+      # Cents while it is small, whole dollars after that.
+      [ "$cost_int" -lt 10 ] && cost_int=$(printf '%.2f' "$monthly_cost")
+      month_str="${cost_color}\$${cost_int}${RESET}${DIM}/mo${RESET}"
+    fi
+  fi
+fi
+
+# Right segment: session $ and monthly $. One AI credit (1e9 nano) is $0.01.
 right=""
-[ -n "$ai_used" ] && right="${DIM}${ai_used} AI credits${RESET}"
+if [ -n "$nano_aiu" ]; then
+  session_cost=$(awk -v n="$nano_aiu" 'BEGIN { printf "%.2f", n / 1e11 }')
+  right="${DIM}\$${session_cost} session${RESET}"
+fi
+[ -n "$month_str" ] && right="${right:+$right ${DIM}·${RESET} }$month_str"
 
 left="${CYAN}${model}${RESET}   ${BLUE}${short_cwd}${RESET}"
 [ -n "$git_branch" ] && left="${left} ${DIM}@${RESET} ${MAGENTA}${git_branch}${RESET}"
