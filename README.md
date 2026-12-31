@@ -167,7 +167,7 @@ The installation script (`./script/install.py`) will:
 | `claude-docker/` | [claude-docker](https://github.com/schubergphilis/claude-docker): checkout in `~/git/sbp/claude-docker`, a `claude-docker` wrapper on PATH, `~/.claude/settings.docker.json`, the `claude-code:local` image, and a personal `claude-code-lsimons:local` image on top of it with mise. **Opt-in per machine** via `claude.docker` |
 | `colors/` | `pastel` color CLI + docs for theme/palette files across tools |
 | `codex/` | OpenAI Codex CLI and configuration |
-| `copilot/` | GitHub Copilot CLI: agent instructions, skills, Assisted Permissions by default, no `Co-authored-by` trailer, the terminal's colours as theme, git-config-ai routing, and a status line with context, session spend and `ccusage` monthly spend |
+| `copilot/` | GitHub Copilot CLI: agent instructions, skills, Assisted Permissions by default, no `Co-authored-by` trailer, the terminal's colours as theme, git-config-ai routing, a quieter screen (no tab bar or duplicated footer items), and a status line with context, session spend and `ccusage` monthly spend |
 | `docker/` | Rancher Desktop on macOS; the docker engine, compose and buildx on Linux |
 | `dock/` | Pins apps to the macOS Dock via dockutil (runs last). **macOS only** |
 | `gemini/` | Uninstalls Gemini CLI (replaced by `antigravity/`) and moves its own files in `~/.gemini` to `~/.dotfiles-backup/` |

@@ -1,16 +1,13 @@
 #!/usr/bin/env bash
 # GitHub Copilot CLI status line script
-# Reads JSON from stdin and prints: model, directory and branch | context |
-# spend this session and this month. The Copilot twin of
-# claude/statusline-command.sh.
+# Reads JSON from stdin and prints: directory and branch | context | spend
+# this session and this month. The Copilot twin of claude/statusline-command.sh,
+# minus the model, which Copilot's own footer shows.
 
 input=$(cat)
 
 field() { printf '%s' "$input" | jq -r "$1 // empty"; }
 
-# The display name already carries the reasoning effort.
-model=$(field '.model.display_name')
-model="${model:-Copilot}"
 cwd=$(field '.workspace.current_dir // .cwd')
 used_pct=$(field '.context_window.current_context_used_percentage')
 used_tokens=$(field '.context_window.current_context_tokens')
@@ -19,7 +16,6 @@ nano_aiu=$(field '.ai_used.total_nano_aiu')
 
 RESET=$'\033[0m'
 DIM=$'\033[2m'
-CYAN=$'\033[36m'
 BLUE=$'\033[34m'
 GREEN=$'\033[32m'
 YELLOW=$'\033[33m'
@@ -103,13 +99,13 @@ if [ -n "$nano_aiu" ]; then
 fi
 [ -n "$month_str" ] && right="${right:+$right ${DIM}·${RESET} }$month_str"
 
-left="${CYAN}${model}${RESET}   ${BLUE}${short_cwd}${RESET}"
+left="${BLUE}${short_cwd}${RESET}"
 [ -n "$git_branch" ] && left="${left} ${DIM}@${RESET} ${MAGENTA}${git_branch}${RESET}"
 
 # Visible length: the string without our ANSI sequences.
 vlen() {
   local stripped="$1" code
-  for code in "$RESET" "$DIM" "$CYAN" "$BLUE" "$GREEN" "$YELLOW" "$RED" "$MAGENTA"; do
+  for code in "$RESET" "$DIM" "$BLUE" "$GREEN" "$YELLOW" "$RED" "$MAGENTA"; do
     stripped=${stripped//"$code"/}
   done
   printf '%s' "${#stripped}"

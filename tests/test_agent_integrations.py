@@ -410,6 +410,17 @@ class NodeReleaseAgeTests(unittest.TestCase):
         self.assertEqual(written, {"model": "m", **module.MANAGED_SETTINGS})
         self.assertIs(written["includeCoAuthoredBy"], False)
 
+    def test_copilot_nested_settings_keep_other_keys(self):
+        module = load_module("copilot_install_test", REPO_ROOT / "copilot/install.py")
+
+        merged = module.merge_settings(
+            {"footer": {"showQuota": True, "showBranch": True}},
+            module.MANAGED_SETTINGS,
+        )
+
+        self.assertTrue(merged["footer"]["showQuota"])
+        self.assertFalse(merged["footer"]["showBranch"])
+
     def test_copilot_settings_with_comments_are_left_alone(self):
         module = load_module("copilot_install_test", REPO_ROOT / "copilot/install.py")
         with tempfile.TemporaryDirectory() as tmpdir:

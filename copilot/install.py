@@ -36,7 +36,21 @@ MANAGED_SETTINGS = {
     # not a security boundary.
     "defaultPermissionMode": "assisted",
     "statusLine": {"type": "command", "command": "~/.copilot/statusline.sh"},
+    # Less noise: no tab bar, and nothing in the footer that the status line
+    # already shows.
+    "tabs": {"enabled": False},
+    "footer": {"showDirectory": False, "showBranch": False, "showAiUsed": False},
 }
+
+
+def merge_settings(current, managed):
+    """Return current with managed applied, key by key inside objects."""
+    merged = dict(current)
+    for key, value in managed.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            value = merge_settings(merged[key], value)
+        merged[key] = value
+    return merged
 
 
 def write_settings(settings_json):
@@ -52,7 +66,7 @@ def write_settings(settings_json):
         except json.JSONDecodeError:
             warn(f"{settings_json} is not plain JSON; not changing it")
             return
-    updated = {**settings, **MANAGED_SETTINGS}
+    updated = merge_settings(settings, MANAGED_SETTINGS)
     if updated == settings:
         success("Copilot CLI settings already up to date")
         return
