@@ -27,6 +27,30 @@ class DeterministicAgentIntegrationTests(unittest.TestCase):
         for key in ("provider", "model", "small_model"):
             self.assertNotIn(key, config)
 
+    def test_pi_public_config_leaves_provider_to_private_overlay(self):
+        config = json.loads(
+            (REPO_ROOT / "pi-coding-agent/models.json.base").read_text()
+        )
+        self.assertEqual(config["providers"], {})
+
+    def test_codex_catalog_has_current_proxy_models(self):
+        catalog = json.loads((REPO_ROOT / "codex/models.json.symlink").read_text())
+        models = {model["slug"]: model for model in catalog["models"]}
+        expected_contexts = {
+            "azure/gpt-6-1-sol": 1_050_000,
+            "azure/gpt-6-luna": 1_050_000,
+            "aws/claude-5-5-haiku": 1_128_000,
+            "aws/claude-5-5-haiku-invoke": 1_128_000,
+            "aws/claude-5-5-opus": 1_128_000,
+            "aws/claude-5-5-opus-invoke": 1_128_000,
+            "aws/claude-5-5-sonnet": 1_128_000,
+            "aws/claude-5-5-sonnet-invoke": 1_128_000,
+        }
+        for slug, context_window in expected_contexts.items():
+            with self.subTest(slug=slug):
+                self.assertEqual(models[slug]["context_window"], context_window)
+                self.assertEqual(models[slug]["max_context_window"], context_window)
+
     def test_pi_shell_prefix_uses_shell_quoting(self):
         module = load_module(
             "pi_install_test", REPO_ROOT / "pi-coding-agent/install.py"
