@@ -26,12 +26,19 @@ CCUSAGE_SPEC = "npm:ccusage@20"
 
 # The keys of Copilot CLI's settings.json that these dotfiles own.
 MANAGED_SETTINGS = {
+    # Copilot Fusion, which routes each request to a model. The settings file
+    # calls it "auto"; autoTier is its routing profile.
+    "model": "auto",
+    "autoTier": "balance",
     # Off, or Copilot adds its own Co-authored-by trailer, which fights the
     # attribution line in the compiled instructions.
     "includeCoAuthoredBy": False,
     # "default" uses the terminal's own ANSI colours, so Ghostty's LSD Warm
     # themes carry over. Copilot has no custom theme files.
     "theme": "default",
+    # New sessions keep working until the task is done. A request that would
+    # prompt is denied there.
+    "defaultMode": "autopilot",
     # A model approves the requests it judges safe (costs AI credits). It is
     # not a security boundary.
     "defaultPermissionMode": "assisted",

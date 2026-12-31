@@ -400,14 +400,14 @@ class NodeReleaseAgeTests(unittest.TestCase):
         module = load_module("copilot_install_test", REPO_ROOT / "copilot/install.py")
         with tempfile.TemporaryDirectory() as tmpdir:
             settings_json = Path(tmpdir) / "settings.json"
-            settings_json.write_text(json.dumps({"model": "m", "theme": "auto"}))
+            settings_json.write_text(json.dumps({"effortLevel": "m", "theme": "auto"}))
             with (
                 patch.object(module, "write_file") as write_file,
                 patch.object(module, "success"),
             ):
                 module.write_settings(settings_json)
             written = json.loads(write_file.call_args.args[1])
-        self.assertEqual(written, {"model": "m", **module.MANAGED_SETTINGS})
+        self.assertEqual(written, {"effortLevel": "m", **module.MANAGED_SETTINGS})
         self.assertIs(written["includeCoAuthoredBy"], False)
 
     def test_copilot_nested_settings_keep_other_keys(self):
