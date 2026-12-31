@@ -190,7 +190,7 @@ The installation script (`./script/install.py`) will:
 | `oh-my-zsh/` | Oh My Zsh + powerlevel10k |
 | `opencode/` | OpenCode CLI (permissions, model variants, LSD Warm theme, git-config-ai routing) |
 | `openspec/` | openspec (mise npm tool) |
-| `pi-coding-agent/` | pi-coding-agent (mise npm tool; settings, LSD Warm themes, git-config-ai routing; `pi update` runs `mise upgrade`) |
+| `pi-coding-agent/` | pi-coding-agent (mise npm tool; settings, private-overlay models, LSD Warm themes, git-config-ai routing; `pi update` runs `mise upgrade`) |
 | `power/` | Whether the machine may sleep: `power.sleep: false` writes a systemd-sleep drop-in disallowing suspend and hibernate. **Linux desktop only**; see [Power](#power-power) |
 | `postgres/` | PostgreSQL 16 client, keg-only and **not linked** (a project puts `/opt/homebrew/opt/postgresql@16/bin` on its own PATH). **macOS only** |
 | `python/` | Python (via mise) + XDG config |
@@ -487,9 +487,10 @@ It mirrors this repository's layout, and only these paths are read:
 | `<topic>/path.sh`, `rc.sh`, `completion.sh` (and `.zsh` / `.bash`) | Sourced by bashrc/zshrc right after this repository's files of the same phase, through the `$XDG_CONFIG_HOME/dotfiles/private` link `script/install.py` creates |
 | `codex/config.toml` | Merged into `~/.codex/config.toml`: its top-level keys go before `codex/config.toml.base`, its tables after it |
 | `opencode/opencode.json` | Deep-merged into `~/.config/opencode/opencode.json` |
+| `pi-coding-agent/models.json` | Deep-merged into `~/.pi/agent/models.json` |
 | `zed/settings.json` | Deep-merged into `~/.config/zed/settings.json` |
 
-Without an overlay file, the OpenCode and Zed configs are symlinks into
+Without an overlay file, the OpenCode, Pi, and Zed configs are symlinks into
 this repository, as usual. With one, they become regular files, so a
 setting changed from inside the app is overwritten by the next install
 (the previous file goes to `~/.dotfiles-backup/` first): make the change

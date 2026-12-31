@@ -16,9 +16,11 @@ from helpers import (
     install_npm_tool,
     is_dry_run,
     link_directory,
+    link_or_merge_json,
     npm_global_installed,
     npm_uninstall_global,
     parse_dry_run,
+    private_overlay,
     render_agents_md,
     success,
     write_file,
@@ -59,6 +61,7 @@ def configure_agent():
     pi_agent_dir = home / '.pi' / 'agent'
     agents_md = pi_agent_dir / 'AGENTS.md'
     settings_json = pi_agent_dir / 'settings.json'
+    models_json = pi_agent_dir / 'models.json'
 
     if not is_dry_run():
         pi_agent_dir.mkdir(parents=True, exist_ok=True)
@@ -71,6 +74,15 @@ def configure_agent():
     if themes_src.exists():
         link_directory(themes_src, pi_agent_dir / 'themes')
 
+    # The internal LiteLLM endpoint and its model declarations live in the
+    # private overlay. Keep a public base so Pi can validate the merged file
+    # and so installing without that optional overlay remains deterministic.
+    link_or_merge_json(
+        topic_dir / 'models.json.base',
+        models_json,
+        private_overlay('pi-coding-agent', 'models.json'),
+    )
+
     # Route git in pi sessions to the AI-specific git config (signs with an
     # on-disk SSH key instead of op-ssh-sign, so no 1Password prompt mid-
     # session). Matches the Claude Code and Codex topics. Pi has no env block,
@@ -82,7 +94,7 @@ def configure_agent():
     # Configure non-volatile settings in settings.json (preserves lastChangelogVersion)
     default_settings = {
         "defaultProvider": "github-copilot",
-        "defaultModel": "claude-opus-4.8",
+        "defaultModel": "claude-opus-5.5",
         "defaultThinkingLevel": "low",
         "theme": "lsd-warm-light",
         "shellCommandPrefix": shell_command_prefix,
