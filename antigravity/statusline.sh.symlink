@@ -93,8 +93,8 @@ if command -v ccusage >/dev/null 2>&1; then
       "$cache_file" 2>/dev/null | head -1)
     if [ -n "$monthly_cost" ]; then
       cost_int=$(printf '%.0f' "$monthly_cost" 2>/dev/null || echo 0)
-      if   [ "$cost_int" -ge 1250 ]; then cost_color="$RED"
-      elif [ "$cost_int" -ge 750 ];  then cost_color="$YELLOW"
+      if   [ "$cost_int" -ge 1000 ]; then cost_color="$RED"
+      elif [ "$cost_int" -ge 500 ];  then cost_color="$YELLOW"
       else                                cost_color="$GREEN"
       fi
       # Cents while it is small, whole dollars after that.

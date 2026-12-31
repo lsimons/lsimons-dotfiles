@@ -80,8 +80,8 @@ if (Get-Command ccusage -ErrorAction SilentlyContinue) {
       if ($row -and $null -ne $row.totalCost) {
         $monthly   = [double]$row.totalCost
         $costInt   = [int][Math]::Round($monthly)
-        $costColor = if     ($costInt -ge 1250) { $RED }
-                     elseif ($costInt -ge 750)  { $YELLOW }
+        $costColor = if     ($costInt -ge 3000) { $RED }
+                     elseif ($costInt -ge 2500)  { $YELLOW }
                      else                       { $GREEN }
         $monthlyCostStr = " ${costColor}`$${costInt}${RESET}${DIM}/mo${RESET}"
       }
