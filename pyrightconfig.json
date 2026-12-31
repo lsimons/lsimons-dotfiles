@@ -25,6 +25,7 @@
     { "root": "fnox/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "fonts/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "antigravity/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
+    { "root": "antigravity-desktop/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "gemini/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "gh/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "ghostty/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },

@@ -211,7 +211,7 @@ class NpmToolTests(unittest.TestCase):
                 with self.subTest(spec=match.group(0), path=path.name):
                     self.assertRegex(version, r"^(0\.\d+|[1-9]\d*)$")
 
-        self.assertGreaterEqual(found, 6)
+        self.assertGreaterEqual(found, 7)
 
     def test_renovate_tracks_every_npm_spec(self):
         manager = next(
@@ -360,7 +360,7 @@ class NodeReleaseAgeTests(unittest.TestCase):
             )
         run.assert_not_called()
 
-    def test_antigravity_sandbox_is_turned_on_and_other_settings_kept(self):
+    def test_antigravity_settings_are_managed_and_others_kept(self):
         module = load_module("antigravity_install_test", REPO_ROOT / "antigravity/install.py")
         with tempfile.TemporaryDirectory() as tmpdir:
             settings_json = Path(tmpdir) / "settings.json"
@@ -369,11 +369,18 @@ class NodeReleaseAgeTests(unittest.TestCase):
                 patch.object(module, "write_file") as write_file,
                 patch.object(module, "success"),
             ):
-                module.enable_sandbox(settings_json)
+                module.write_settings(settings_json)
             written = json.loads(write_file.call_args.args[1])
-        self.assertEqual(
-            written, {"trustedWorkspaces": ["/x"], "enableTerminalSandbox": True}
-        )
+        self.assertEqual(written, {"trustedWorkspaces": ["/x"], **module.MANAGED_SETTINGS})
+
+    def test_antigravity_settings_name_themes_that_exist(self):
+        # agy ignores all of settings.json, the sandbox included, when a
+        # colour scheme it names does not load.
+        module = load_module("antigravity_install_test", REPO_ROOT / "antigravity/install.py")
+        for key, light in (("lightColorScheme", True), ("darkColorScheme", False)):
+            name = module.MANAGED_SETTINGS[key]
+            theme = json.loads((REPO_ROOT / "antigravity/themes" / f"{name}.json").read_text())
+            self.assertEqual((theme["name"], theme["light"]), (name, light))
 
     def test_gemini_cleanup_leaves_what_antigravity_shares(self):
         module = load_module("gemini_install_test", REPO_ROOT / "gemini/install.py")

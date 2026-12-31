@@ -1,0 +1,39 @@
+{
+  "id": "lsd-warm-dark",
+  "label": "LSD Warm",
+  "mode": "dark",
+  "seeds": {
+    "background": "#1a0c00",
+    "foreground": "#dfcab2",
+    "primary": "#d79e59",
+    "primaryForeground": "#1a0c00",
+    "codeForeground": "#dfcab2",
+    "sidebar": "#1a0c00",
+    "card": "#201301",
+    "border": "#2d220f",
+    "link": "#005fc9",
+    "success": "#007a5e",
+    "warning": "#eabb79",
+    "error": "#c10032"
+  },
+  "syntax": {
+    "comment": "#6b5b44",
+    "punctuation": "#8a7761",
+    "property": "#005fc9",
+    "deleted": "#c10032",
+    "inserted": "#007a5e",
+    "tag": "#c8005e",
+    "constant": "#eabb79",
+    "number": "#007980",
+    "string": "#007a5e",
+    "attrName": "#eabb79",
+    "builtin": "#007980",
+    "operator": "#dfcab2",
+    "variable": "#dfcab2",
+    "attrValue": "#007a5e",
+    "keyword": "#c8005e",
+    "function": "#005fc9",
+    "className": "#eabb79",
+    "regex": "#c8005e"
+  }
+}

@@ -155,7 +155,8 @@ The installation script (`./script/install.py`) will:
 | `agents/` | Shared coding-agent instructions, links to the [lsimons-skills](https://github.com/lsimons/lsimons-skills) collection, repository config sync, and the `agent-browser` CLI (mise npm tool) |
 | `agentsview/` | [AgentsView](https://www.agentsview.io) browser for past coding-agent sessions (Homebrew cask, mise on Debian/Ubuntu) |
 | `ansible/` | Ansible and related tools |
-| `antigravity/` | Google Antigravity CLI (`agy`; Homebrew cask, mise on Debian/Ubuntu): agent instructions, skills, terminal sandbox, git-config-ai routing |
+| `antigravity/` | Google Antigravity CLI (`agy`; Homebrew cask, mise on Debian/Ubuntu): agent instructions, skills, terminal sandbox, git-config-ai routing, LSD Warm themes, and a status line with context, `ccusage` monthly spend and quota |
+| `antigravity-desktop/` | Antigravity desktop app (Homebrew cask; Google's apt repository on Debian/Ubuntu) and the LSD Warm theme plugin. **Desktop only** |
 | `aws/` | AWS CLI (`awscli`) + default `~/.aws/config`; `saml2aws` configured with the Browser provider for Okta OIE, with Chromium pre-fetched by a version-pinned Playwright run through `mise exec` |
 | `azure/` | Azure CLI (`az`) |
 | `bash/` | Bash configuration and directories |

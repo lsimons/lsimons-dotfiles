@@ -10,6 +10,8 @@ from helpers import (
     SKILLS_DIR,
     ensure_package,
     info,
+    install_npm_tool,
+    install_symlinks,
     is_dry_run,
     link_directory,
     parse_dry_run,
@@ -19,26 +21,39 @@ from helpers import (
     write_file,
 )
 
+# Powers the monthly $-spend segment in the status line, as for Claude Code.
+CCUSAGE_SPEC = 'npm:ccusage@20'
 
-def enable_sandbox(settings_json):
-    """Set enableTerminalSandbox in Antigravity CLI's settings.json.
+# The keys of Antigravity CLI's settings.json that these dotfiles own.
+MANAGED_SETTINGS = {
+    # Agent commands run inside agy's OS sandbox.
+    'enableTerminalSandbox': True,
+    # Follow the terminal's background, like Ghostty does.
+    'colorScheme': 'adaptive',
+    'lightColorScheme': 'lsd-warm-light',
+    'darkColorScheme': 'lsd-warm-dark',
+    'statusLine': {'type': 'command', 'command': '~/.gemini/antigravity-cli/statusline.sh'},
+}
 
-    Agent commands then run inside agy's OS sandbox. Only this one key is
-    managed; agy writes others (trusted workspaces, model, ...) itself.
+
+def write_settings(settings_json):
+    """Set MANAGED_SETTINGS in settings.json and leave the rest alone.
+
+    agy writes other keys (trusted workspaces, model, ...) itself.
     """
     settings = {}
     if settings_json.exists():
         try:
             settings = json.loads(settings_json.read_text())
         except json.JSONDecodeError:
-            warn(f"{settings_json} is not plain JSON; set enableTerminalSandbox to true by hand")
+            warn(f"{settings_json} is not plain JSON; not changing it")
             return
-    if settings.get('enableTerminalSandbox') is True:
-        success("Antigravity CLI terminal sandbox already on")
+    if all(settings.get(key) == value for key, value in MANAGED_SETTINGS.items()):
+        success("Antigravity CLI settings already up to date")
         return
-    settings['enableTerminalSandbox'] = True
+    settings.update(MANAGED_SETTINGS)
     write_file(settings_json, json.dumps(settings, indent=2) + '\n')
-    success("Turned on the Antigravity CLI terminal sandbox")
+    success("Updated Antigravity CLI settings")
 
 
 def configure_antigravity():
@@ -51,7 +66,11 @@ def configure_antigravity():
     render_agents_md(gemini_dir / 'GEMINI.md')
     # config/skills is the global location the CLI, app and IDE all read.
     link_directory(SKILLS_DIR, gemini_dir / 'config' / 'skills')
-    enable_sandbox(gemini_dir / 'antigravity-cli' / 'settings.json')
+    cli_dir = gemini_dir / 'antigravity-cli'
+    topic_dir = Path(__file__).resolve().parent
+    link_directory(topic_dir / 'themes', cli_dir / 'themes')
+    install_symlinks(topic_dir)
+    write_settings(cli_dir / 'settings.json')
 
 
 def main():
@@ -66,6 +85,9 @@ def main():
         command='agy',
     ):
         return 1
+
+    if not install_npm_tool(CCUSAGE_SPEC):
+        warn("Failed to install ccusage; status line cost segment will be hidden")
 
     configure_antigravity()
     return 0

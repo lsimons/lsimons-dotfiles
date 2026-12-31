@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# Antigravity CLI status line script
+# Reads JSON from stdin and prints: model, directory and branch | context |
+# spend and quota. The Antigravity twin of claude/statusline-command.sh.
+
+input=$(cat)
+
+field() { printf '%s' "$input" | jq -r "$1 // empty"; }
+
+model=$(field '.model.display_name')
+model="${model:-Antigravity}"
+cwd=$(field '.workspace.current_dir // .cwd')
+used_pct=$(field '.context_window.used_percentage')
+context_size=$(field '.context_window.context_window_size')
+session_cost=$(field '.cost.total_usd')
+quota_left=$(field '.quota[.model.quota_bucket // ""].remaining_fraction')
+term_width=$(field '.terminal_width')
+term_width="${term_width:-120}"
+
+RESET=$'\033[0m'
+DIM=$'\033[2m'
+CYAN=$'\033[36m'
+BLUE=$'\033[34m'
+GREEN=$'\033[32m'
+YELLOW=$'\033[33m'
+RED=$'\033[31m'
+MAGENTA=$'\033[35m'
+
+short_cwd="~"
+git_branch=""
+if [ -n "$cwd" ]; then
+  # Via a variable: bash 3.2 (macOS) keeps the backslash of a quoted \~.
+  tilde='~'
+  short_cwd="${cwd/#$HOME/$tilde}"
+  git_branch=$(GIT_OPTIONAL_LOCKS=0 git -C "$cwd" symbolic-ref --short HEAD 2>/dev/null \
+    || GIT_OPTIONAL_LOCKS=0 git -C "$cwd" rev-parse --short HEAD 2>/dev/null)
+fi
+
+context_str=""
+if [ -n "$used_pct" ]; then
+  used_int=$(printf '%.0f' "$used_pct")
+  if   [ "$used_int" -ge 80 ]; then ctx_color="$RED"
+  elif [ "$used_int" -ge 50 ]; then ctx_color="$YELLOW"
+  else                              ctx_color="$GREEN"
+  fi
+
+  bar=""
+  for ((i=0; i<10; i++)); do
+    if [ "$i" -lt $(( used_int / 10 )) ]; then bar="${bar}█"; else bar="${bar}░"; fi
+  done
+
+  tokens_str="${used_int}%"
+  if [ -n "$context_size" ]; then
+    total_k=$(( (context_size + 500) / 1000 ))
+    tokens_str="$(( total_k * used_int / 100 ))k/${total_k}k"
+  fi
+  context_str="${ctx_color}${bar}${RESET} ${DIM}${tokens_str}${RESET}"
+fi
+
+# Monthly $ spend via ccusage, at API prices (cached; refreshed in the
+# background every 5 min). ccusage sends usage pings unless told not to.
+export CCUSAGE_TELEMETRY_DISABLED=1
+month_str=""
+if command -v ccusage >/dev/null 2>&1; then
+  cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/antigravity"
+  mkdir -p "$cache_dir" 2>/dev/null
+  cache_file="$cache_dir/ccusage-monthly.json"
+  now=$(date +%s)
+  # GNU stat first: `stat -f` means something else there.
+  mtime=$(stat -c %Y "$cache_file" 2>/dev/null || stat -f %m "$cache_file" 2>/dev/null || echo 0)
+  if [ ! -s "$cache_file" ] || [ $(( now - mtime )) -gt 300 ]; then
+    (
+      umask 077
+      temp_file=$(mktemp "${cache_file}.XXXXXX") || exit 1
+      trap 'rm -f "$temp_file"' EXIT
+      ccusage antigravity monthly --json >"$temp_file" 2>/dev/null \
+        && mv "$temp_file" "$cache_file"
+    ) >/dev/null 2>&1 &
+    disown 2>/dev/null
+  fi
+  if [ -s "$cache_file" ]; then
+    monthly_cost=$(jq -r --arg m "$(date +%Y-%m)" \
+      '.monthly[]? | select((.period // .month) == $m) | .totalCost // empty' \
+      "$cache_file" 2>/dev/null | head -1)
+    if [ -n "$monthly_cost" ]; then
+      cost_int=$(printf '%.0f' "$monthly_cost" 2>/dev/null || echo 0)
+      if   [ "$cost_int" -ge 1250 ]; then cost_color="$RED"
+      elif [ "$cost_int" -ge 750 ];  then cost_color="$YELLOW"
+      else                                cost_color="$GREEN"
+      fi
+      # Cents while it is small, whole dollars after that.
+      [ "$cost_int" -lt 10 ] && cost_int=$(printf '%.2f' "$monthly_cost")
+      month_str="${cost_color}\$${cost_int}${RESET}${DIM}/mo${RESET}"
+    fi
+  fi
+fi
+
+# Right segment: session $ (only some plans report it), monthly $, quota.
+right=""
+add_right() { right="${right:+$right ${DIM}·${RESET} }$1"; }
+[ -n "$session_cost" ] && add_right "${DIM}\$$(printf '%.2f' "$session_cost")${RESET}"
+[ -n "$month_str" ]    && add_right "$month_str"
+if [ -n "$quota_left" ]; then
+  quota_pct=$(awk -v f="$quota_left" 'BEGIN { printf "%.0f", f * 100 }')
+  if   [ "$quota_pct" -le 20 ]; then quota_color="$RED"
+  elif [ "$quota_pct" -le 50 ]; then quota_color="$YELLOW"
+  else                               quota_color="$GREEN"
+  fi
+  add_right "${quota_color}${quota_pct}%${RESET}${DIM} quota${RESET}"
+fi
+
+left="${CYAN}${model}${RESET}   ${BLUE}${short_cwd}${RESET}"
+[ -n "$git_branch" ] && left="${left} ${DIM}@${RESET} ${MAGENTA}${git_branch}${RESET}"
+
+# Visible length: the string without our ANSI sequences.
+vlen() {
+  local stripped="$1" code
+  for code in "$RESET" "$DIM" "$CYAN" "$BLUE" "$GREEN" "$YELLOW" "$RED" "$MAGENTA"; do
+    stripped=${stripped//"$code"/}
+  done
+  printf '%s' "${#stripped}"
+}
+
+pad1=$(( (term_width - $(vlen "$context_str")) / 2 - $(vlen "$left") ))
+[ "$pad1" -lt 1 ] && pad1=1
+pad2=$(( term_width - 4 - $(vlen "$left") - pad1 - $(vlen "$context_str") - $(vlen "$right") ))
+[ "$pad2" -lt 1 ] && pad2=1
+
+printf '%s%*s%s%*s%s\n' "$left" "$pad1" '' "$context_str" "$pad2" '' "$right"

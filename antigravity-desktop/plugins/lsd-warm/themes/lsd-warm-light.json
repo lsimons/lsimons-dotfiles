@@ -1,0 +1,39 @@
+{
+  "id": "lsd-warm-light",
+  "label": "LSD Warm",
+  "mode": "light",
+  "seeds": {
+    "background": "#faf1f3",
+    "foreground": "#241100",
+    "primary": "#c17a23",
+    "primaryForeground": "#241100",
+    "codeForeground": "#241100",
+    "sidebar": "#ffefdd",
+    "card": "#f7f7f7",
+    "border": "#dbcbb9",
+    "link": "#0045ae",
+    "success": "#006248",
+    "warning": "#694700",
+    "error": "#a10000"
+  },
+  "syntax": {
+    "comment": "#765e44",
+    "punctuation": "#594329",
+    "property": "#0045ae",
+    "deleted": "#a10000",
+    "inserted": "#006248",
+    "tag": "#aa0048",
+    "constant": "#906d00",
+    "number": "#006168",
+    "string": "#006248",
+    "attrName": "#906d00",
+    "builtin": "#006168",
+    "operator": "#241100",
+    "variable": "#241100",
+    "attrValue": "#006248",
+    "keyword": "#aa0048",
+    "function": "#0045ae",
+    "className": "#906d00",
+    "regex": "#aa0048"
+  }
+}

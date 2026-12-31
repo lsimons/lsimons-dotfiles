@@ -169,7 +169,7 @@ Deployment facts:
   `/etc/ssh/sshd_config.d/`, `eval "$cred_output"` in agent wrappers
 
 ### S3 Coding-agent configuration and permissions
-- paths: `claude/**`, `codex/**`, `opencode/**`, `antigravity/**`, `gemini/**`, `copilot/**`, `pi-coding-agent/**`,
+- paths: `claude/**`, `codex/**`, `opencode/**`, `antigravity/**`, `antigravity-desktop/**`, `gemini/**`, `copilot/**`, `pi-coding-agent/**`,
   `agents/**`
 - reached by: P2, P5
 - input: prompt text in repositories the agents open; `.mise.toml` task names read by

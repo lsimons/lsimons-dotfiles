@@ -407,6 +407,22 @@ APT_REPOS = [
         ],
     },
     {
+        'name': 'Antigravity',
+        'key_url': 'https://us-central1-apt.pkg.dev/doc/repo-signing-key.gpg',
+        # "Artifact Registry Repository Signer
+        # <artifact-registry-repository-signer@google.com>". Google does not
+        # publish the fingerprint; this is the key served at the URL that
+        # https://antigravity.google/docs/getting-started gives (December 2026).
+        'fingerprints': ['35BAA0B33E9EB396F59CA838C0BA5CE6DC6315A3'],
+        'keyring': APT_KEYRINGS_DIR / 'antigravity-repo-key.gpg',
+        'source': (
+            'deb [arch={arch} signed-by={keyring}] '
+            'https://us-central1-apt.pkg.dev/projects/antigravity-auto-updater-dev/ '
+            'antigravity-app-debian main'
+        ),
+        'list': APT_SOURCES_DIR / 'antigravity-app.list',
+    },
+    {
         'name': 'Tailscale',
         # The same key is served for every release; the URL carries the
         # codename only because that is how Tailscale lays out the repo.
