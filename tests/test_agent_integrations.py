@@ -34,7 +34,8 @@ class DeterministicAgentIntegrationTests(unittest.TestCase):
         self.assertEqual(config["providers"], {})
 
     def test_codex_catalog_has_current_proxy_models(self):
-        catalog = json.loads((REPO_ROOT / "codex/models.json.symlink").read_text())
+        module = load_module("codex_models_test", REPO_ROOT / "codex/install.py")
+        catalog = json.loads(module.render_model_catalog(REPO_ROOT / "codex"))
         models = {model["slug"]: model for model in catalog["models"]}
         expected_contexts = {
             "azure/gpt-6-1-sol": 1_050_000,
@@ -46,6 +47,11 @@ class DeterministicAgentIntegrationTests(unittest.TestCase):
             "aws/claude-5-5-sonnet": 1_128_000,
             "aws/claude-5-5-sonnet-invoke": 1_128_000,
         }
+        base_catalog = json.loads(
+            (REPO_ROOT / "codex/models.json.base").read_text()
+        )
+        base_slugs = {model["slug"] for model in base_catalog["models"]}
+        self.assertTrue(expected_contexts.keys().isdisjoint(base_slugs))
         for slug, context_window in expected_contexts.items():
             with self.subTest(slug=slug):
                 self.assertEqual(models[slug]["context_window"], context_window)
