@@ -188,7 +188,7 @@ The installation script (`./script/install.py`) will:
 | `mise/` | mise (polyglot tool version manager) |
 | `node/` | Node.js (via mise) + pnpm (via corepack, at a pinned version); a 7-day release-age window for npm and pnpm, which also applies to project installs (see [Platform Support](#platform-support)) |
 | `oh-my-zsh/` | Oh My Zsh + powerlevel10k |
-| `opencode/` | OpenCode 2 CLI, replacing v1 (shared background service disabled, permissions, model variants, LSD Warm theme, git-config-ai routing) |
+| [`opencode/`](opencode/README.md) | OpenCode 2 CLI, replacing v1 (shared background service disabled, native permissions and hard-deny policies, read-only reviewer, quiet TUI/mini settings, LSD Warm theme, git-config-ai routing) |
 | `openspec/` | openspec (mise npm tool) |
 | `pi-coding-agent/` | pi-coding-agent (mise npm tool; settings, private-overlay models, LSD Warm themes, git-config-ai routing; `pi update` runs `mise upgrade`) |
 | `power/` | Whether the machine may sleep: `power.sleep: false` writes a systemd-sleep drop-in disallowing suspend and hibernate. **Linux desktop only**; see [Power](#power-power) |

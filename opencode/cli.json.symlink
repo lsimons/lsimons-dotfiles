@@ -1,10 +1,36 @@
 {
   "$schema": "https://opencode.ai/v2/cli.json",
   "theme": {
-    "name": "lsd-warm"
+    "name": "lsd-warm",
+    "mode": "system"
   },
+  "animations": false,
+  "prompt": { "paste": "compact", "hints": false },
+  "session": {
+    "sidebar": "hide",
+    "scrollbar": true,
+    "thinking": "hide",
+    "grouping": "auto",
+    "markdown": "rendered",
+    "permissions": "prompt"
+  },
+  "tabs": { "mode": "auto", "scope": "cwd", "indicators": "status" },
+  "diffs": { "source": "working", "view": "unified", "wrap": "word", "tree": true },
   "attention": {
     "notifications": true,
     "sound": false
+  },
+  "mini": {
+    "thinking": "hide",
+    "tools": "show",
+    "shell_output": "hide",
+    "turn_summary": "show",
+    "footer": "show",
+    "splash": "hide"
+  },
+  "keybinds": {
+    "diff.open": "<leader>d",
+    "session.verbosity.cycle": "<leader>v",
+    "session.aside": "<leader>j"
   }
 }

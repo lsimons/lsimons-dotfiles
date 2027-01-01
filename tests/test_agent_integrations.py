@@ -47,7 +47,9 @@ class DeterministicAgentIntegrationTests(unittest.TestCase):
                     (REPO_ROOT / f"claude/themes/lsd-warm-{variant}.json").read_text()
                 )
                 theme = plistlib.loads(
-                    (REPO_ROOT / f"codex/themes/lsd-warm-{variant}.tmTheme").read_bytes()
+                    (
+                        REPO_ROOT / f"codex/themes/lsd-warm-{variant}.tmTheme"
+                    ).read_bytes()
                 )
                 self.assertEqual(theme["name"], claude["name"])
                 palette = claude["overrides"]
@@ -108,7 +110,9 @@ class DeterministicAgentIntegrationTests(unittest.TestCase):
 
     def test_opencode_asks_before_leaving_the_project(self):
         config = json.loads((REPO_ROOT / "opencode/opencode.json.symlink").read_text())
-        self.assertEqual(config["permission"]["external_directory"], "ask")
+        self.assertEqual(
+            opencode_decision(config["permissions"], "*", "external_directory"), "ask"
+        )
 
     def test_opencode_v1_is_replaced_and_v2_is_kept(self):
         module = load_module("opencode_test", REPO_ROOT / "opencode/install.py")
@@ -133,7 +137,11 @@ class DeterministicAgentIntegrationTests(unittest.TestCase):
 
     def test_opencode_major_parses_both_version_formats(self):
         module = load_module("opencode_test", REPO_ROOT / "opencode/install.py")
-        for output, major in (("opencode 1.19.6\n", 1), ("1.19.6\n", 1), ("opencode v2.7.0\n", 2)):
+        for output, major in (
+            ("opencode 1.19.6\n", 1),
+            ("1.19.6\n", 1),
+            ("opencode v2.7.0\n", 2),
+        ):
             with (
                 self.subTest(output=output),
                 patch.object(module.shutil, "which", return_value="/bin/opencode"),
@@ -162,9 +170,7 @@ class DeterministicAgentIntegrationTests(unittest.TestCase):
             "aws/claude-5-5-sonnet": 1_128_000,
             "aws/claude-5-5-sonnet-invoke": 1_128_000,
         }
-        base_catalog = json.loads(
-            (REPO_ROOT / "codex/models.json.base").read_text()
-        )
+        base_catalog = json.loads((REPO_ROOT / "codex/models.json.base").read_text())
         base_slugs = {model["slug"] for model in base_catalog["models"]}
         self.assertTrue(expected_contexts.keys().isdisjoint(base_slugs))
         self.assertEqual(set(models), set(expected_contexts))
@@ -381,7 +387,9 @@ class NpmToolTests(unittest.TestCase):
 
     def test_renovate_tracks_every_npm_spec(self):
         manager = next(
-            m for m in self.custom_managers if m.get("depTypeTemplate") == "mise-npm-tool"
+            m
+            for m in self.custom_managers
+            if m.get("depTypeTemplate") == "mise-npm-tool"
         )
         file_patterns = [
             re.compile(p.strip("/")) for p in manager["managerFilePatterns"]
@@ -418,15 +426,25 @@ class NpmToolTests(unittest.TestCase):
         ]
         self.assertEqual(
             found,
-            [{"datasource": "npm", "depName": "pnpm", "currentValue": module.PNPM_VERSION}],
+            [
+                {
+                    "datasource": "npm",
+                    "depName": "pnpm",
+                    "currentValue": module.PNPM_VERSION,
+                }
+            ],
         )
 
     def test_windows_uv_requires_github_attestations(self):
         """The github backend installs an unattested release silently unless told not to."""
         phase3 = (REPO_ROOT / "windows/bootstrap-phase3.ps1").read_text()
         specs = re.findall(r"'([^'\s]*astral-sh/uv[^'\s]*)'", phase3)
-        self.assertEqual(specs, ["github:astral-sh/uv[attestations_since=0.11.10]@latest"])
-        self.assertNotRegex(phase3, r"'uv@", "the aqua uv installs x86_64 on Windows ARM64")
+        self.assertEqual(
+            specs, ["github:astral-sh/uv[attestations_since=0.11.10]@latest"]
+        )
+        self.assertNotRegex(
+            phase3, r"'uv@", "the aqua uv installs x86_64 on Windows ARM64"
+        )
 
     def test_windows_pnpm_pin_matches_node_install_and_renovate_tracks_it(self):
         """windows/bootstrap-phase3.ps1 enables the same corepack pnpm as node/install.py."""
@@ -438,7 +456,9 @@ class NpmToolTests(unittest.TestCase):
         )
         phase3 = "windows/bootstrap-phase3.ps1"
         self.assertTrue(
-            any(re.search(p.strip("/"), phase3) for p in manager["managerFilePatterns"]),
+            any(
+                re.search(p.strip("/"), phase3) for p in manager["managerFilePatterns"]
+            ),
             f"{phase3} is not scanned by the Pinned versions manager",
         )
         (pattern,) = _renovate_patterns(manager)
@@ -448,21 +468,31 @@ class NpmToolTests(unittest.TestCase):
         ]
         self.assertEqual(
             found,
-            [{"datasource": "npm", "depName": "pnpm", "currentValue": module.PNPM_VERSION}],
+            [
+                {
+                    "datasource": "npm",
+                    "depName": "pnpm",
+                    "currentValue": module.PNPM_VERSION,
+                }
+            ],
         )
 
     def test_pi_spec_names_the_package_it_migrates(self):
         sys.path.insert(0, str(REPO_ROOT / "script"))
         import helpers
 
-        module = load_module("pi_install_spec_test", REPO_ROOT / "pi-coding-agent/install.py")
+        module = load_module(
+            "pi_install_spec_test", REPO_ROOT / "pi-coding-agent/install.py"
+        )
         self.assertEqual(helpers.npm_tool_package(module.PI_SPEC), module.PACKAGE)
 
     def test_topgrade_keeps_the_node_and_pnpm_steps(self):
         """They run inside the release-age window the node topic sets."""
         for config in ("topgrade/topgrade.toml.symlink", "windows/topgrade.toml"):
             with self.subTest(config=config):
-                disabled = tomllib.loads((REPO_ROOT / config).read_text())["misc"]["disable"]
+                disabled = tomllib.loads((REPO_ROOT / config).read_text())["misc"][
+                    "disable"
+                ]
                 self.assertFalse({"node", "pnpm"} & set(disabled))
 
 
@@ -470,7 +500,9 @@ class NodeReleaseAgeTests(unittest.TestCase):
     """node/install.py gives npm and pnpm a 7-day release-age window."""
 
     def setUp(self):
-        self.module = load_module("node_release_age_test", REPO_ROOT / "node/install.py")
+        self.module = load_module(
+            "node_release_age_test", REPO_ROOT / "node/install.py"
+        )
 
     def test_units_are_days_for_npm_and_minutes_for_pnpm(self):
         settings = {
@@ -491,7 +523,9 @@ class NodeReleaseAgeTests(unittest.TestCase):
                 )
 
     def _ensure(self, current_stdout):
-        get_result = subprocess.CompletedProcess([], 0, stdout=current_stdout, stderr="")
+        get_result = subprocess.CompletedProcess(
+            [], 0, stdout=current_stdout, stderr=""
+        )
         with (
             patch.object(self.module, "is_dry_run", return_value=False),
             patch.object(self.module.subprocess, "run", return_value=get_result) as run,
@@ -505,14 +539,35 @@ class NodeReleaseAgeTests(unittest.TestCase):
     def test_already_set_value_is_not_written_again(self):
         self.assertEqual(
             self._ensure("7\n"),
-            [["mise", "exec", "--", "npm", "config", "get", "min-release-age", "--location=user"]],
+            [
+                [
+                    "mise",
+                    "exec",
+                    "--",
+                    "npm",
+                    "config",
+                    "get",
+                    "min-release-age",
+                    "--location=user",
+                ]
+            ],
         )
 
     def test_missing_value_is_set_with_config_set(self):
         calls = self._ensure("null\n")
         self.assertEqual(
             calls[-1],
-            ["mise", "exec", "--", "npm", "config", "set", "min-release-age", "7", "--location=user"],
+            [
+                "mise",
+                "exec",
+                "--",
+                "npm",
+                "config",
+                "set",
+                "min-release-age",
+                "7",
+                "--location=user",
+            ],
         )
 
     def test_dry_run_runs_nothing(self):
@@ -522,12 +577,16 @@ class NodeReleaseAgeTests(unittest.TestCase):
             patch.object(self.module, "info"),
         ):
             self.assertTrue(
-                self.module.ensure_config_value("pnpm", "minimum-release-age", 10080, "global")
+                self.module.ensure_config_value(
+                    "pnpm", "minimum-release-age", 10080, "global"
+                )
             )
         run.assert_not_called()
 
     def test_antigravity_settings_are_managed_and_others_kept(self):
-        module = load_module("antigravity_install_test", REPO_ROOT / "antigravity/install.py")
+        module = load_module(
+            "antigravity_install_test", REPO_ROOT / "antigravity/install.py"
+        )
         with tempfile.TemporaryDirectory() as tmpdir:
             settings_json = Path(tmpdir) / "settings.json"
             settings_json.write_text(json.dumps({"trustedWorkspaces": ["/x"]}))
@@ -538,28 +597,46 @@ class NodeReleaseAgeTests(unittest.TestCase):
                 module.write_settings(settings_json)
             written = json.loads(write_file.call_args.args[1])
         permissions = written.pop("permissions")
-        self.assertEqual(written, {"trustedWorkspaces": ["/x"], **module.MANAGED_SETTINGS})
+        self.assertEqual(
+            written, {"trustedWorkspaces": ["/x"], **module.MANAGED_SETTINGS}
+        )
         self.assertIn("command(git reset --hard)", permissions["deny"])
         self.assertIn("command(gh secret set)", permissions["ask"])
 
     def test_antigravity_rules_are_translated_from_claude(self):
-        module = load_module("antigravity_install_test", REPO_ROOT / "antigravity/install.py")
-        self.assertEqual(module.agy_rule("Bash(gh auth token *)"), "command(gh auth token)")
-        self.assertEqual(module.agy_rule("Bash(git clean -f*)"), "command(regex:git clean \\-f.*)")
+        module = load_module(
+            "antigravity_install_test", REPO_ROOT / "antigravity/install.py"
+        )
+        self.assertEqual(
+            module.agy_rule("Bash(gh auth token *)"), "command(gh auth token)"
+        )
+        self.assertEqual(
+            module.agy_rule("Bash(git clean -f*)"), "command(regex:git clean \\-f.*)"
+        )
         self.assertEqual(module.agy_rule("mcp__*"), "mcp(*)")
-        for untranslatable in ("Bash(find *-delete*)", "Bash(gh api *DELETE*)", "CronList"):
+        for untranslatable in (
+            "Bash(find *-delete*)",
+            "Bash(gh api *DELETE*)",
+            "CronList",
+        ):
             self.assertIsNone(module.agy_rule(untranslatable), untranslatable)
-        kept = module.add_permission_rules({"allow": ["command(ls)"], "deny": ["command(x)"]})
+        kept = module.add_permission_rules(
+            {"allow": ["command(ls)"], "deny": ["command(x)"]}
+        )
         self.assertEqual(kept["allow"], ["command(ls)"])
         self.assertEqual(kept["deny"][0], "command(x)")
 
     def test_antigravity_settings_name_themes_that_exist(self):
         # agy ignores all of settings.json, the sandbox included, when a
         # colour scheme it names does not load.
-        module = load_module("antigravity_install_test", REPO_ROOT / "antigravity/install.py")
+        module = load_module(
+            "antigravity_install_test", REPO_ROOT / "antigravity/install.py"
+        )
         for key, light in (("lightColorScheme", True), ("darkColorScheme", False)):
             name = module.MANAGED_SETTINGS[key]
-            theme = json.loads((REPO_ROOT / "antigravity/themes" / f"{name}.json").read_text())
+            theme = json.loads(
+                (REPO_ROOT / "antigravity/themes" / f"{name}.json").read_text()
+            )
             self.assertEqual((theme["name"], theme["light"]), (name, light))
 
     def test_copilot_settings_are_managed_and_others_kept(self):
@@ -637,7 +714,11 @@ class NodeReleaseAgeTests(unittest.TestCase):
         module = load_module("gemini_install_test", REPO_ROOT / "gemini/install.py")
         with tempfile.TemporaryDirectory() as tmpdir:
             gemini_dir = Path(tmpdir) / ".gemini"
-            shared = ["GEMINI.md", "config/config.json", "antigravity-cli/settings.json"]
+            shared = [
+                "GEMINI.md",
+                "config/config.json",
+                "antigravity-cli/settings.json",
+            ]
             for name in [*shared, "settings.json", "oauth_creds.json"]:
                 (gemini_dir / name).parent.mkdir(parents=True, exist_ok=True)
                 (gemini_dir / name).write_text("{}")
@@ -648,7 +729,10 @@ class NodeReleaseAgeTests(unittest.TestCase):
                 patch.object(module, "info"),
             ):
                 module.clean_settings(gemini_dir)
-            moved = {c.args[0].relative_to(gemini_dir).as_posix() for c in backup_file.call_args_list}
+            moved = {
+                c.args[0].relative_to(gemini_dir).as_posix()
+                for c in backup_file.call_args_list
+            }
             self.assertFalse((gemini_dir / "skills").is_symlink())
         self.assertTrue({"settings.json", "oauth_creds.json"} <= moved)
         self.assertFalse(moved & {"GEMINI.md", "config", "antigravity-cli"})
@@ -690,12 +774,14 @@ def glob_matches(pattern, command, trailing_space_star_matches_bare=False):
     return re.fullmatch(regex, command, re.DOTALL) is not None
 
 
-def opencode_decision(bash_rules, command):
-    """OpenCode permission.bash: the last matching pattern wins."""
+def opencode_decision(rules, resource, action="shell"):
+    """Lexical V2 rule check only, not the scanner or live permission engine."""
     decision = None
-    for pattern, value in bash_rules.items():
-        if glob_matches(pattern, command):
-            decision = value
+    for rule in rules:
+        if glob_matches(rule["action"], action) and glob_matches(
+            rule["resource"], resource, trailing_space_star_matches_bare=True
+        ):
+            decision = rule["effect"]
     return decision
 
 
@@ -801,9 +887,7 @@ class AgentAllowRuleTests(unittest.TestCase):
         self.assertEqual(
             codex_decision(rules, "git commit --no-verify -m x"), "forbidden"
         )
-        self.assertEqual(
-            codex_decision(rules, "git push --force"), "forbidden"
-        )
+        self.assertEqual(codex_decision(rules, "git push --force"), "forbidden")
 
     def test_codex_saved_approvals_do_not_bypass_task_runner_sandbox(self):
         rules = codex_rules(REPO_ROOT / "codex/rules/dotfiles.rules")
@@ -819,28 +903,124 @@ class AgentAllowRuleTests(unittest.TestCase):
 
     def test_opencode_asks_before_running_repo_code(self):
         config = json.loads((REPO_ROOT / "opencode/opencode.json.symlink").read_text())
-        bash = config["permission"]["bash"]
-        self.assertEqual(next(iter(bash.items())), ("*", "ask"))
+        rules = config["permissions"]
+        self.assertNotIn("permission", config)
+        self.assertEqual(
+            rules[0], {"action": "shell", "resource": "*", "effect": "ask"}
+        )
         for command in [*REPO_CODE_RUNNERS, *GH_API_WRITES]:
             with self.subTest(command=command):
-                self.assertEqual(opencode_decision(bash, command), "ask")
+                self.assertEqual(opencode_decision(rules, command), "ask")
         for command in FILE_WRITES_AND_EXEC:
             with self.subTest(command=command):
-                self.assertEqual(opencode_decision(bash, command), "deny")
-        for command in ["git status", "find . -name '*.py'", "git log --oneline"]:
+                self.assertEqual(opencode_decision(rules, command), "deny")
+        for command in ["git status", "ls", "ls -la", "git log --oneline"]:
             with self.subTest(command=command):
-                self.assertEqual(opencode_decision(bash, command), "allow")
+                self.assertEqual(opencode_decision(rules, command), "allow")
 
     def test_opencode_has_no_gh_api_allow(self):
         config = json.loads((REPO_ROOT / "opencode/opencode.json.symlink").read_text())
-        for pattern, decision in config["permission"]["bash"].items():
-            if pattern.startswith("gh api"):
-                self.assertNotEqual(decision, "allow", pattern)
+        for rule in config["permissions"]:
+            if rule["action"] == "shell" and rule["resource"].startswith("gh api"):
+                self.assertNotEqual(rule["effect"], "allow", rule)
+
+    def test_opencode_reviews_mutations_and_command_prefix_neighbours(self):
+        config = json.loads((REPO_ROOT / "opencode/opencode.json.symlink").read_text())
+        for command in [
+            "git branch -D topic",
+            "git add x",
+            "git commit -m x",
+            "git rm x",
+            "git pull --rebase",
+            "git push",
+            "head x",
+            "find . -name x",
+            "lsof",
+            "lsattr",
+            "git status-other",
+            "gh pr viewer",
+        ]:
+            with self.subTest(command=command):
+                self.assertEqual(
+                    opencode_decision(config["permissions"], command), "ask"
+                )
+
+    def test_opencode_denies_history_flags_in_later_positions(self):
+        config = json.loads((REPO_ROOT / "opencode/opencode.json.symlink").read_text())
+        for command in [
+            "git commit --amend -m x",
+            "git commit -m x --amend",
+            "git commit --no-verify -m x",
+            "git commit -m x --no-verify",
+            "git commit --amend --no-verify",
+            "git commit --no-verify --amend",
+            "git reset HEAD --hard",
+            "git push origin --force-with-lease",
+        ]:
+            with self.subTest(command=command):
+                self.assertEqual(
+                    opencode_decision(config["permissions"], command), "deny"
+                )
+
+    def test_opencode_global_policies_cover_hook_bypass_and_token_routes(self):
+        config = json.loads((REPO_ROOT / "opencode/opencode.json.symlink").read_text())
+        for command in [
+            "git commit -m x --no-verify",
+            "git credential",
+            "git credential fill",
+            "gh auth token",
+            "gh auth git-credential get",
+            "gh auth status --show-token",
+            "gh auth status -h github.com -t",
+            "gh auth status -at",
+            "gh auth status -ta",
+        ]:
+            with self.subTest(command=command):
+                self.assertEqual(
+                    opencode_decision(
+                        config["policies"], f"shell:{command}", "tool.use"
+                    ),
+                    "deny",
+                )
+        self.assertIsNone(
+            opencode_decision(config["policies"], "shell:gh auth status", "tool.use")
+        )
+
+    def test_opencode_reviewer_is_read_only_without_a_model_override(self):
+        config = json.loads((REPO_ROOT / "opencode/opencode.json.symlink").read_text())
+        agent = config["agents"]["reviewer"]
+        self.assertNotIn("model", agent)
+        self.assertEqual(agent["mode"], "subagent")
+        rules = config["permissions"] + agent["permissions"]
+        for action in (
+            "shell",
+            "edit",
+            "websearch",
+            "webfetch",
+            "subagent",
+            "opencode_api",
+        ):
+            with self.subTest(action=action):
+                self.assertEqual(opencode_decision(rules, "*", action), "deny")
+        for action in ("read", "glob", "grep"):
+            self.assertEqual(opencode_decision(rules, "src/main.py", action), "allow")
+        self.assertEqual(opencode_decision(rules, ".env", "read"), "ask")
+        self.assertEqual(opencode_decision(rules, ".env.local", "read"), "ask")
+        self.assertEqual(opencode_decision(rules, ".env.example", "read"), "allow")
+        self.assertEqual(opencode_decision(rules, "*", "external_directory"), "ask")
+
+    def test_opencode_cli_keeps_manual_prompts_and_visible_mini_tools(self):
+        config = json.loads((REPO_ROOT / "opencode/cli.json.symlink").read_text())
+        self.assertEqual(config["session"]["permissions"], "prompt")
+        self.assertEqual(config["mini"]["tools"], "show")
+        self.assertEqual(config["theme"]["name"], "lsd-warm")
+        self.assertEqual(config["attention"], {"notifications": True, "sound": False})
+        self.assertNotEqual(config["keybinds"]["session.aside"], "<leader>i")
 
     def test_claude_denies_dangerous_flags_and_token_routes(self):
-        permissions = json.loads(
-            (REPO_ROOT / "claude/settings.json.base").read_text()
-        )["permissions"]
+        permissions = json.loads((REPO_ROOT / "claude/settings.json.base").read_text())[
+            "permissions"
+        ]
         for command in [
             *FILE_WRITES_AND_EXEC,
             "gh auth status --show-token",
@@ -854,9 +1034,9 @@ class AgentAllowRuleTests(unittest.TestCase):
         self.assertEqual(claude_decision(permissions, "find . -name x"), "allow")
 
     def test_claude_never_auto_approves_gh_api_writes(self):
-        permissions = json.loads(
-            (REPO_ROOT / "claude/settings.json.base").read_text()
-        )["permissions"]
+        permissions = json.loads((REPO_ROOT / "claude/settings.json.base").read_text())[
+            "permissions"
+        ]
         self.assertFalse(
             [r for r in permissions["allow"] if r.startswith("Bash(gh api")]
         )
