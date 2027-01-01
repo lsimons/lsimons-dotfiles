@@ -131,10 +131,31 @@ class DeterministicAgentIntegrationTests(unittest.TestCase):
         )
         base_slugs = {model["slug"] for model in base_catalog["models"]}
         self.assertTrue(expected_contexts.keys().isdisjoint(base_slugs))
+        self.assertEqual(set(models), set(expected_contexts))
+        self.assertEqual(catalog["models"][0]["slug"], "azure/gpt-6-1-sol")
+        self.assertEqual(
+            [model["priority"] for model in catalog["models"]],
+            list(range(1, len(expected_contexts) + 1)),
+        )
         for slug, context_window in expected_contexts.items():
             with self.subTest(slug=slug):
                 self.assertEqual(models[slug]["context_window"], context_window)
                 self.assertEqual(models[slug]["max_context_window"], context_window)
+                self.assertIsNone(models[slug]["availability_nux"])
+
+    def test_codex_preserves_current_default_from_private_overlay(self):
+        module = load_module("codex_default_test", REPO_ROOT / "codex/install.py")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            overlay = root / "overlay.toml"
+            overlay.write_text('model = "azure/gpt-6-1-sol"\n')
+            with (
+                patch.object(module, "private_overlay", return_value=overlay),
+                patch.object(module, "write_file") as write,
+            ):
+                self.assertTrue(module.write_config(root, REPO_ROOT / "codex"))
+            config = tomllib.loads(write.call_args.args[1])
+            self.assertEqual(config["model"], "azure/gpt-6-1-sol")
 
     def test_pi_shell_prefix_uses_shell_quoting(self):
         module = load_module(
