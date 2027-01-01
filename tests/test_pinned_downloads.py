@@ -97,7 +97,10 @@ class FingerprintTests(unittest.TestCase):
             ).stdout
             fingerprint = re.search(r"^fpr:+([0-9A-F]{40}):", listed, re.MULTILINE).group(1)
             key = subprocess.run([*gpg, "--export", "--armor"], check=True, capture_output=True).stdout
-        self.assertEqual(helpers.openpgp_fingerprints(key), [fingerprint])
+            # Not the user's ~/.gnupg, which an agent sandbox makes unreadable.
+            with mock.patch.dict(os.environ, {"GNUPGHOME": home}):
+                fingerprints = helpers.openpgp_fingerprints(key)
+        self.assertEqual(fingerprints, [fingerprint])
 
 
 def _git(cwd, *args):
