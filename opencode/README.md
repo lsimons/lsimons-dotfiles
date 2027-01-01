@@ -28,8 +28,13 @@ The session tab strip is disabled; Rex owns terminal tabs instead.
 Tools remain visible in `opencode mini`; its footer shows model and usage.
 
 The CLI-only `plugins/context-bar/tui.tsx` adds a ten-cell context bar and
-used/model-limit token counts to the full TUI footer. It preserves the built-in
-cost/cache/subagent information and hides on terminals narrower than 100 columns.
+used/model-limit token counts to the full TUI footer. Its custom metric contribution
+replaces `opencode.prompt.footer` to avoid duplicate token counts and percentages.
+It preserves total cost (including child sessions) and cache hit rate, without
+a separate subagent-cost number. The bar hides below 100 columns; narrow
+terminals keep total cost but shed cache extras. Running child agents,
+scripts, media jobs and shells remain visible and clickable; the host owns the
+path/spinner. Built-in experimental goal controls and command hints are not rendered.
 Colors follow the Claude statusline: green below 50%, yellow from 50%, red from
 80%. Unknown usage or model limits show `ctx unknown`, not an empty bar.
 Accounting matches OpenCode 2.7.0: the latest assistant step after completed
@@ -38,6 +43,8 @@ tokens. It is a last-step estimate, not a tokenizer for newly added context.
 The plugin uses the TUI's cached data only: no model calls, network, secrets,
 server hooks or permission changes. Node.js 22+ runs its dependency-free tests
 inside `mise run check`; OpenCode supplies its runtime Solid/TUI dependencies.
+On 2.7.0, plugin enable/disable changes did not fully apply live during testing;
+reopening the TUI client resolved the stale footer. No service restart is needed.
 
 Shortcuts use the default `Ctrl+X` leader:
 

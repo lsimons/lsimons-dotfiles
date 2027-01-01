@@ -5,7 +5,7 @@
     "mode": "system"
   },
   "animations": false,
-  "plugins": ["./plugins/context-bar"],
+  "plugins": ["-opencode.prompt.footer", "./plugins/context-bar"],
   "prompt": { "paste": "compact", "hints": false },
   "session": {
     "sidebar": "hide",

@@ -1,5 +1,6 @@
 """Run the dependency-free JavaScript context-accounting tests in the CI gate."""
 
+import json
 import shutil
 import subprocess
 import unittest
@@ -10,6 +11,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ContextBarTests(unittest.TestCase):
+    def test_cli_replaces_the_builtin_context_metrics(self):
+        config = json.loads((ROOT / "opencode/cli.json.symlink").read_text())
+        self.assertEqual(config["plugins"], ["-opencode.prompt.footer", "./plugins/context-bar"])
+        self.assertEqual(config["session"]["permissions"], "prompt")
+        source = (ROOT / "opencode/plugins/context-bar/tui.tsx").read_text()
+        self.assertIn('append: "prompt.footer.status"', source)
+        self.assertIn('append: "prompt.footer"', source)
+        self.assertNotIn('replace: "prompt.footer"', source)
+
     def test_installer_links_only_the_context_plugin(self):
         import importlib.util
         import tempfile

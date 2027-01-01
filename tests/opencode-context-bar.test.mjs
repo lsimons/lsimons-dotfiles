@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { contextUsage, formatUsage } from "../opencode/plugins/context-bar/usage.mjs";
+import { contextUsage, formatUsage, footerMetrics } from "../opencode/plugins/context-bar/usage.mjs";
 
 const models = [{ id: "example", providerID: "test", limit: { context: 1000000 } }];
 const assistant = (id, input = 100000, other = {}) => ({
@@ -10,8 +10,19 @@ const assistant = (id, input = 100000, other = {}) => ({
 
 test("uses only the latest step and includes cached/output/reasoning tokens", () => {
   assert.deepEqual(contextUsage([assistant("a", 900000), assistant("b")], models), {
-    used: 110000, limit: 1000000, percent: 11,
+    used: 110000, limit: 1000000, percent: 11, cachePercent: 2.8,
   });
+});
+
+test("footer retains total and cache, without duplicate context or child cost", () => {
+  assert.deepEqual(footerMetrics({ cachePercent: 99.8 }, 3.591561), ["$3.59", "99.8% cache"]);
+  assert.deepEqual(footerMetrics(undefined, 1), ["$1.00"]);
+  assert.deepEqual(footerMetrics(undefined, 0), []);
+  assert.deepEqual(footerMetrics(undefined, NaN), []);
+});
+
+test("cold starts omit cache percentage rather than showing a misleading hit rate", () => {
+  assert.equal(contextUsage([assistant("a", 1000, { cache: { read: 0, write: 1000 } })], models).cachePercent, undefined);
 });
 
 test("matches provider as well as model ID", () => {
