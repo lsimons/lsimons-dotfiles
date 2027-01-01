@@ -11,17 +11,22 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "script"))
 from helpers import (
     SKILLS_DIR,
+    command_exists,
     ensure_package,
     error,
     info,
+    install_npm_tool,
     is_dry_run,
     link_directory,
+    link_file,
     parse_dry_run,
     private_overlay,
     render_agents_md,
     success,
     write_file,
 )
+
+CCUSAGE_SPEC = "npm:ccusage@20"
 
 PROXY_MODELS = (
     {
@@ -135,9 +140,9 @@ def render_model_catalog(topic_dir):
             max_context_window=spec["context_window"],
         )
         if spec.get("claude"):
-            model["supported_reasoning_levels"] = model[
-                "supported_reasoning_levels"
-            ][:3]
+            model["supported_reasoning_levels"] = model["supported_reasoning_levels"][
+                :3
+            ]
             model["additional_speed_tiers"] = []
             model["service_tiers"] = []
             model["availability_nux"] = None
@@ -181,6 +186,10 @@ def write_config(codex_dir, topic_dir):
     """
     config_path = codex_dir / "config.toml"
     config = (topic_dir / "config.toml.base").read_text()
+    config = config.replace(
+        'args = ["/Users/lsimons/.codex/statusline.py"]',
+        f"args = [{json.dumps(str(codex_dir / 'statusline.py'))}]",
+    )
     overlay = private_overlay("codex", "config.toml")
     if overlay is not None:
         overlay_keys, overlay_tables = split_toml_overlay(overlay.read_text())
@@ -222,6 +231,7 @@ def configure_codex():
     if not write_config(codex_dir, topic_dir):
         return False
     write_model_catalog(codex_dir, topic_dir)
+    link_file(topic_dir / "statusline.py", codex_dir / "statusline.py")
     link_directory(topic_dir / "themes", codex_dir / "themes")
     link_directory(dotfiles / "codex" / "rules", codex_dir / "rules")
     link_directory(SKILLS_DIR, codex_dir / "skills")
@@ -235,6 +245,10 @@ def main():
     result = install_codex()
     if result != 0:
         return result
+
+    if not command_exists("ccusage") and not install_npm_tool(CCUSAGE_SPEC):
+        error("ccusage is required for the Codex session/month cost status line")
+        return 1
 
     if not configure_codex():
         return 1

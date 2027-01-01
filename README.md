@@ -166,7 +166,7 @@ The installation script (`./script/install.py`) will:
 | `claude/` | Claude Code CLI and configuration; `ccusage` (mise npm tool) for the status line's monthly spend |
 | `claude-docker/` | [claude-docker](https://github.com/schubergphilis/claude-docker): checkout in `~/git/sbp/claude-docker`, a `claude-docker` wrapper on PATH, `~/.claude/settings.docker.json`, the `claude-code:local` image, and a personal `claude-code-lsimons:local` image on top of it with mise. **Opt-in per machine** via `claude.docker` |
 | `colors/` | `pastel` color CLI + docs for theme/palette files across tools |
-| `codex/` | OpenAI Codex CLI: shared instructions and skills, sandboxed auto-review, LSD Warm Light/Dark themes, AI Git config, and a footer with model/reasoning, directory, branch and remaining context |
+| `codex/` | OpenAI Codex CLI: shared instructions and skills, sandboxed auto-review, LSD Warm Light/Dark themes, AI Git config, and a native footer with model/reasoning, directory, branch, remaining context and `ccusage` session/month cost estimates |
 | `copilot/` | GitHub Copilot CLI: agent instructions, skills, Copilot Fusion, autopilot and Assisted Permissions by default, no `Co-authored-by` trailer, the terminal's colours as theme, git-config-ai routing, sandbox paths preset (opt in with `/sandbox enable`; commits can't be signed inside it), Claude Code's deny and ask rules where Copilot can express them, a quieter screen (no tab bar or duplicated footer items), and a status line with context, session spend and `ccusage` monthly spend |
 | `docker/` | Rancher Desktop on macOS; the docker engine, compose and buildx on Linux |
 | `dock/` | Pins apps to the macOS Dock via dockutil (runs last). **macOS only** |
@@ -225,9 +225,18 @@ diff backgrounds and supported UI accents; they do not reproduce every
 Claude UI element. Pair them with the matching terminal theme for the
 terminal background and ANSI colours.
 
-The footer shows model/reasoning, directory, branch and remaining context;
-`/statusline` can customize it further. Welcome tooltips are off. Codex's
-built-in footer does not reproduce Claude's `ccusage` monthly spend display.
+The native footer shows model/reasoning, directory, branch, remaining context
+and `Est. $… session · $…/mo`, using local Codex logs and `ccusage` offline
+pricing. These are API-price estimates, not subscription charges or invoices;
+unknown models are labelled `incomplete pricing`. For proxy model aliases,
+configure `ccusage` pricing overrides privately rather than inventing rates.
+Session costs refresh every 5 seconds; the calendar-month total (local timezone,
+this machine's logs, including archived sessions) refreshes every minute.
+Reports run in the background and failures show `unavailable`, not a false zero.
+The installer enables the custom-statusline feature (Codex 0.171.0+)
+and registers the provider in the user config. Restart Codex after installing;
+`/statusline` can select **Codex session and monthly costs** or the built-in footer.
+Welcome tooltips are off.
 
 Eligible approval requests use Auto-review, with the workspace-write
 sandbox still enforced. Provider-qualified proxy models review with the

@@ -12,6 +12,9 @@ network_access = true
 [agents]
 enabled = true
 
+[features]
+tui_extensions_statusline = true
+
 [features.network_proxy]
 enabled = true
 domains = { "github.com" = "allow", "api.github.com" = "allow", "codeload.github.com" = "allow", "uploads.github.com" = "allow", "objects.githubusercontent.com" = "allow", "raw.githubusercontent.com" = "allow" }
@@ -26,7 +29,13 @@ enabled = false
 [tui]
 theme = "lsd-warm-light"
 status_line = ["model-with-reasoning", "current-dir", "git-branch", "context-remaining"]
+status_line_provider = { server = "dotfiles-statusline", tool = "codex_cost_statusline" }
 show_tooltips = false
+
+[mcp_servers.dotfiles-statusline]
+command = "python3"
+args = ["/Users/lsimons/.codex/statusline.py"]
+env = { DO_NOT_TRACK = "1" }
 
 [projects."/Users/lsimons/git/lsimons/lsimons-dotfiles"]
 trust_level = "trusted"
