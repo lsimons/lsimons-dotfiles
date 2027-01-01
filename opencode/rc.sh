@@ -5,6 +5,9 @@
 # "providers.litellm") — see provider_credential.py. There is no
 # fallback: a machine with no such config fails closed.
 #
+# These variables only reach OpenCode 2 because install.py disables its
+# shared background service, which would not inherit them.
+#
 # Known exposure: opencode has no sandbox and no environment filter for
 # its bash tool, so every command it runs inherits LITELLM_API_KEY.
 # Narrowing that does not buy much: those commands already run as you,

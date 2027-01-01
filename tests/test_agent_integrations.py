@@ -106,6 +106,42 @@ class DeterministicAgentIntegrationTests(unittest.TestCase):
         for key in ("provider", "model", "small_model"):
             self.assertNotIn(key, config)
 
+    def test_opencode_asks_before_leaving_the_project(self):
+        config = json.loads((REPO_ROOT / "opencode/opencode.json.symlink").read_text())
+        self.assertEqual(config["permission"]["external_directory"], "ask")
+
+    def test_opencode_v1_is_replaced_and_v2_is_kept(self):
+        module = load_module("opencode_test", REPO_ROOT / "opencode/install.py")
+        for majors, expected, installs in (
+            ([1, 2], 0, True),
+            ([None, None], 0, True),
+            ([1, 1], 1, True),
+            ([2], 0, False),
+        ):
+            with (
+                self.subTest(majors=majors),
+                patch.object(module, "is_dry_run", return_value=False),
+                patch.object(module, "IS_MACOS", True),
+                patch.object(module, "opencode_major", side_effect=majors),
+                patch.object(module, "run_cmd"),
+                patch.object(module, "brew_uninstall", return_value=True) as uninstall,
+                patch.object(module, "ensure_package", return_value=True) as ensure,
+            ):
+                self.assertEqual(module.install_opencode(), expected)
+                self.assertEqual(uninstall.called, installs)
+                self.assertEqual(ensure.called, installs)
+
+    def test_opencode_major_parses_both_version_formats(self):
+        module = load_module("opencode_test", REPO_ROOT / "opencode/install.py")
+        for output, major in (("opencode 1.19.6\n", 1), ("1.19.6\n", 1), ("opencode v2.7.0\n", 2)):
+            with (
+                self.subTest(output=output),
+                patch.object(module.shutil, "which", return_value="/bin/opencode"),
+                patch.object(module.subprocess, "run") as run,
+            ):
+                run.return_value.stdout = output
+                self.assertEqual(module.opencode_major(), major)
+
     def test_pi_public_config_leaves_provider_to_private_overlay(self):
         config = json.loads(
             (REPO_ROOT / "pi-coding-agent/models.json.base").read_text()

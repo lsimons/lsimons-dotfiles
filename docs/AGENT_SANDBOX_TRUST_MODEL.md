@@ -135,3 +135,8 @@ Known residuals:
 - OpenCode exports `LITELLM_API_KEY` to every command it runs (see
   `opencode/rc.sh`). With no sandbox, those commands could reach the key
   anyway; the control is that repository code asks first.
+  `opencode/install.py` disables OpenCode 2's shared background service, so
+  the key lives only in a private server that ends with the session.
+- OpenCode 2 allows access outside the project by default;
+  `external_directory: ask` in `opencode/opencode.json.symlink` restores
+  the prompt. For shell commands the directory detection is best effort.
