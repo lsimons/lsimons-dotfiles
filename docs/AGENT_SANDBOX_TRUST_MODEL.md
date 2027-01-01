@@ -137,6 +137,8 @@ Known residuals:
   anyway; the control is that repository code asks first.
   `opencode/install.py` disables OpenCode 2's shared background service, so
   the key lives only in a private server that ends with the session.
+- `claude-litellm` (`claude/rc.sh`) likewise passes the proxy key to Claude
+  Code as `ANTHROPIC_AUTH_TOKEN`, which the commands it runs inherit.
 - OpenCode 2 allows access outside the project by default;
   `external_directory: ask` in `opencode/opencode.json.symlink` restores
   the prompt. For shell commands the directory detection is best effort.

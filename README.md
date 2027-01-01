@@ -163,7 +163,7 @@ The installation script (`./script/install.py`) will:
 | `bash-it/` | Bash-it framework (prompt, plugins) |
 | `btop/` | [btop](https://github.com/aristocratos/btop) resource monitor. Also installed on Windows via Scoop (btop4win) + `windows/bootstrap-phase1.ps1` |
 | `cairo/` | cairo graphics library + pycairo build deps (`pkg-config`, Python headers). Pycairo itself is used per run via `uv run --with pycairo`, not installed globally |
-| `claude/` | Claude Code CLI and configuration; `ccusage` (mise npm tool) for the status line's monthly spend |
+| `claude/` | Claude Code CLI and configuration; `claude-litellm` to run it against the LiteLLM proxy (see [Claude Code through LiteLLM](#claude-code-through-litellm)); `ccusage` (mise npm tool) for the status line's monthly spend |
 | `claude-docker/` | [claude-docker](https://github.com/schubergphilis/claude-docker): checkout in `~/git/sbp/claude-docker`, a `claude-docker` wrapper on PATH, `~/.claude/settings.docker.json`, the `claude-code:local` image, and a personal `claude-code-lsimons:local` image on top of it with mise. **Opt-in per machine** via `claude.docker` |
 | `colors/` | `pastel` color CLI + docs for theme/palette files across tools |
 | `codex/` | OpenAI Codex CLI: shared instructions and skills, sandboxed auto-review, LSD Warm Light/Dark themes, AI Git config, and a native footer with model/reasoning, directory, branch, remaining context and `ccusage` session/month cost estimates |
@@ -215,6 +215,26 @@ The installation script (`./script/install.py`) will:
 | `wordpress/` | WordPress shell environment |
 | `zed/` | Zed editor (Zed Industries' classic snap on Debian/Ubuntu; no aarch64 Linux build — config only there) |
 | `zsh/` | ZSH itself and its directories |
+
+### Claude Code through LiteLLM
+
+`claude` keeps its normal login. `claude-litellm` runs the same host install
+against the LiteLLM proxy, for that one process: it reads the API key from
+1Password (see [Provider credentials](#provider-credentials-providers)) and
+adds `~/.claude/settings.litellm.json` with `--settings`. Everything else in
+`~/.claude` is shared. It always runs on the host, never in claude-docker.
+
+The settings file comes from the private overlay. It needs:
+
+- `env.ANTHROPIC_BASE_URL`: the proxy, without `/v1`.
+- `env.ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU}_MODEL`: the proxy's names for the
+  models behind `opus`, `sonnet` and `haiku`. Use the `-invoke` variants: auto
+  mode's safety check runs on the server, and the proxy's other Claude routes
+  drop it, so auto mode refuses commands there.
+- `modelOverrides`: each Anthropic model ID mapped to the same proxy name, so
+  Claude Code recognizes the model and its context window.
+
+`/status` shows the base URL and whether `Auto mode server` is enabled.
 
 ### Codex appearance and approvals
 
@@ -521,6 +541,7 @@ It mirrors this repository's layout, and only these paths are read:
 |---------------------|--------|
 | `machines/default.json`, `machines/<hostname>.json` | The machine profile; see [Machine-Specific Configuration](#machine-specific-configuration). This repository has no `machines/` |
 | `<topic>/path.sh`, `rc.sh`, `completion.sh` (and `.zsh` / `.bash`) | Sourced by bashrc/zshrc right after this repository's files of the same phase, through the `$XDG_CONFIG_HOME/dotfiles/private` link `script/install.py` creates |
+| `claude/settings.litellm.json` | Linked as `~/.claude/settings.litellm.json`, used by `claude-litellm` |
 | `codex/config.toml` | Merged into `~/.codex/config.toml`: its top-level keys go before `codex/config.toml.base`, its tables after it |
 | `opencode/opencode.json` | Deep-merged into `~/.config/opencode/opencode.json` |
 | `pi-coding-agent/models.json` | Deep-merged into `~/.pi/agent/models.json` |
@@ -627,8 +648,8 @@ no VM and ignores this key.
 
 ### Provider credentials (`providers`)
 
-Some tools (currently the Codex and OpenCode shell wrappers, see
-`codex/rc.sh` and `opencode/rc.sh`) need an LLM provider API key
+Some tools (currently the Codex, OpenCode and `claude-litellm` shell
+wrappers, see `codex/rc.sh`, `opencode/rc.sh` and `claude/rc.sh`) need an LLM provider API key
 that lives in 1Password under a different account on different machines
 — e.g. a work account on a work laptop, a personal account
 elsewhere. This is configured per machine under `providers`, mirroring
@@ -649,7 +670,7 @@ the shape of the existing `ssh.keys[].op_account`/`op_vault` fields:
 - `op_ref` is a full `op://vault/item/field` reference.
 - Only a reference is stored here, never the secret itself.
 
-Resolution happens at **call time**: `codex()`/`opencode()` invoke
+Resolution happens at **call time**: `codex()`/`opencode()`/`claude-litellm()` invoke
 `script/provider_credential.py <provider>`, which reads the CURRENT
 machine's config (via `get_machine_config()`/`get_provider_credential()`
 in `helpers.py`) and prints the account/reference for `op read` to

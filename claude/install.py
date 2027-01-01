@@ -25,7 +25,9 @@ from helpers import (
     install_symlinks,
     is_dry_run,
     link_directory,
+    link_file,
     parse_dry_run,
+    private_overlay,
     render_agents_md,
     run_cmd,
     success,
@@ -122,6 +124,18 @@ def write_settings(claude_dir, topic_dir):
         f.write("\n")
 
     success(f"Wrote: {settings_path}")
+
+
+def link_litellm_settings(claude_dir):
+    """Link the settings `claude-litellm` (rc.sh) passes to --settings.
+
+    The whole file lives in the private overlay, since the proxy URL is
+    private. Without it there is nothing to link and claude-litellm refuses
+    to run.
+    """
+    overlay = private_overlay("claude", "settings.litellm.json")
+    if overlay is not None:
+        link_file(overlay, claude_dir / "settings.litellm.json")
 
 
 def install_mcp_servers(topic_dir):
@@ -373,6 +387,7 @@ def main():
         link_directory(themes_src, themes_dst)
 
     write_settings(claude_dir, topic_dir)
+    link_litellm_settings(claude_dir)
 
     info("Installing/updating Claude Code...")
     # gpg checks the release manifest's signature; macOS does not ship it.
