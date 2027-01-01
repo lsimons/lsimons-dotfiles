@@ -24,6 +24,7 @@ not paths, so this is not complete credential isolation.
 
 `cli.json.symlink` preserves LSD Warm, notifications and muted sound while
 hiding reasoning/sidebar clutter and using unified working-tree diffs.
+The session tab strip is disabled; Rex owns terminal tabs instead.
 Tools remain visible in `opencode mini`; its footer shows model and usage.
 
 Shortcuts use the default `Ctrl+X` leader:

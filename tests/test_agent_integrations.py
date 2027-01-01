@@ -1021,6 +1021,7 @@ class AgentAllowRuleTests(unittest.TestCase):
         config = json.loads((REPO_ROOT / "opencode/cli.json.symlink").read_text())
         self.assertEqual(config["session"]["permissions"], "prompt")
         self.assertEqual(config["mini"]["tools"], "show")
+        self.assertEqual(config["tabs"]["mode"], "off")
         self.assertEqual(config["theme"]["name"], "lsd-warm")
         self.assertEqual(config["attention"], {"notifications": True, "sound": False})
         self.assertNotEqual(config["keybinds"]["session.aside"], "<leader>i")
