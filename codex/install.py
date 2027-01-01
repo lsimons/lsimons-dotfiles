@@ -155,6 +155,12 @@ def render_model_catalog(topic_dir):
                 )
         catalog["models"].append(model)
 
+    # A custom proxy may not serve the bundled codex-auto-review model.
+    # Review with the selected proxy model instead, keeping its provider.
+    for model in catalog["models"]:
+        if "/" in model["slug"]:
+            model["auto_review_model_override"] = model["slug"]
+
     return json.dumps(catalog, indent=2) + "\n"
 
 
@@ -216,6 +222,7 @@ def configure_codex():
     if not write_config(codex_dir, topic_dir):
         return False
     write_model_catalog(codex_dir, topic_dir)
+    link_directory(topic_dir / "themes", codex_dir / "themes")
     link_directory(dotfiles / "codex" / "rules", codex_dir / "rules")
     link_directory(SKILLS_DIR, codex_dir / "skills")
     return True

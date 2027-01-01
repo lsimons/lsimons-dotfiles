@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>name</key><string>LSD Warm Light</string>
+  <key>settings</key>
+  <array>
+    <dict>
+      <key>settings</key>
+      <dict>
+        <key>foreground</key><string>#241100</string>
+        <key>background</key><string>#faf1f3</string>
+        <key>caret</key><string>#c17a23</string>
+        <key>selection</key><string>#ebd3b4</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>scope</key><string>codex.accent</string>
+      <key>settings</key>
+      <dict>
+        <key>foreground</key><string>#c17a23</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>scope</key><string>codex.secondary</string>
+      <key>settings</key>
+      <dict>
+        <key>foreground</key><string>#3e290f</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>scope</key><string>codex.info, token.info-token</string>
+      <key>settings</key>
+      <dict>
+        <key>foreground</key><string>#0045ae</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>scope</key><string>codex.success</string>
+      <key>settings</key>
+      <dict>
+        <key>foreground</key><string>#006248</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>scope</key><string>codex.warning, token.warn-token</string>
+      <key>settings</key>
+      <dict>
+        <key>foreground</key><string>#906d00</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>scope</key><string>codex.danger, token.error-token, invalid</string>
+      <key>settings</key>
+      <dict>
+        <key>foreground</key><string>#a10000</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>scope</key><string>comment, punctuation.definition.comment</string>
+      <key>settings</key>
+      <dict>
+        <key>foreground</key><string>#3e290f</string>
+        <key>fontStyle</key><string>italic</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>scope</key><string>string, punctuation.definition.string</string>
+      <key>settings</key>
+      <dict>
+        <key>foreground</key><string>#006168</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>scope</key><string>keyword, storage</string>
+      <key>settings</key>
+      <dict>
+        <key>foreground</key><string>#0045ae</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>scope</key><string>support.type, support.class, entity.name.type</string>
+      <key>settings</key>
+      <dict>
+        <key>foreground</key><string>#006168</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>scope</key><string>entity.name.function, support.function</string>
+      <key>settings</key>
+      <dict>
+        <key>foreground</key><string>#c17a23</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>scope</key><string>constant, constant.numeric</string>
+      <key>settings</key>
+      <dict>
+        <key>foreground</key><string>#aa0048</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>scope</key><string>punctuation, keyword.operator</string>
+      <key>settings</key>
+      <dict>
+        <key>foreground</key><string>#3e290f</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>scope</key><string>markup.heading</string>
+      <key>settings</key>
+      <dict>
+        <key>foreground</key><string>#c17a23</string>
+        <key>fontStyle</key><string>bold</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>scope</key><string>markup.bold</string>
+      <key>settings</key>
+      <dict>
+        <key>fontStyle</key><string>bold</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>scope</key><string>markup.italic</string>
+      <key>settings</key>
+      <dict>
+        <key>fontStyle</key><string>italic</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>scope</key><string>markup.inserted</string>
+      <key>settings</key>
+      <dict>
+        <key>foreground</key><string>#006248</string>
+        <key>background</key><string>#8beea5</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>scope</key><string>markup.deleted</string>
+      <key>settings</key>
+      <dict>
+        <key>foreground</key><string>#a10000</string>
+        <key>background</key><string>#ee8b8b</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>scope</key><string>markup.changed</string>
+      <key>settings</key>
+      <dict>
+        <key>foreground</key><string>#906d00</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>scope</key><string>markup.inserted.diff.word</string>
+      <key>settings</key>
+      <dict>
+        <key>background</key><string>#55e77c</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>scope</key><string>markup.deleted.diff.word</string>
+      <key>settings</key>
+      <dict>
+        <key>background</key><string>#e75555</string>
+      </dict>
+    </dict>
+  </array>
+</dict>
+</plist>

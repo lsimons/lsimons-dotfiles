@@ -1,6 +1,7 @@
 import ast
 import importlib.util
 import json
+import plistlib
 import re
 import shlex
 import subprocess
@@ -26,6 +27,79 @@ class DeterministicAgentIntegrationTests(unittest.TestCase):
         config = tomllib.loads((REPO_ROOT / "codex/config.toml.base").read_text())
         self.assertTrue(config["agents"]["enabled"])
         self.assertNotIn("multi_agent", config["features"])
+
+    def test_codex_uses_sandboxed_auto_review_and_quiet_warm_ui(self):
+        config = tomllib.loads((REPO_ROOT / "codex/config.toml.base").read_text())
+        self.assertEqual(config["approval_policy"], "on-request")
+        self.assertEqual(config["approvals_reviewer"], "auto_review")
+        self.assertEqual(config["sandbox_mode"], "workspace-write")
+        self.assertEqual(config["tui"]["theme"], "lsd-warm-light")
+        self.assertFalse(config["tui"]["show_tooltips"])
+        self.assertEqual(
+            config["tui"]["status_line"],
+            ["model-with-reasoning", "current-dir", "git-branch", "context-remaining"],
+        )
+
+    def test_codex_themes_reuse_claude_palette(self):
+        for variant in ("light", "dark"):
+            with self.subTest(variant=variant):
+                claude = json.loads(
+                    (REPO_ROOT / f"claude/themes/lsd-warm-{variant}.json").read_text()
+                )
+                theme = plistlib.loads(
+                    (REPO_ROOT / f"codex/themes/lsd-warm-{variant}.tmTheme").read_bytes()
+                )
+                self.assertEqual(theme["name"], claude["name"])
+                palette = claude["overrides"]
+                defaults = theme["settings"][0]["settings"]
+                self.assertEqual(defaults["foreground"], palette["text"])
+                self.assertEqual(defaults["selection"], palette["selectionBg"])
+                self.assertEqual(defaults["caret"], palette["claude"])
+                scopes = {
+                    scope.strip(): entry["settings"]
+                    for entry in theme["settings"][1:]
+                    for scope in entry["scope"].split(",")
+                }
+                for scope, key in (
+                    ("codex.accent", "claude"),
+                    ("codex.secondary", "subtle"),
+                    ("codex.info", "ide"),
+                    ("codex.success", "success"),
+                    ("codex.warning", "warning"),
+                    ("codex.danger", "error"),
+                ):
+                    self.assertEqual(scopes[scope]["foreground"], palette[key])
+                self.assertEqual(
+                    scopes["markup.inserted"]["background"], palette["diffAdded"]
+                )
+                self.assertEqual(
+                    scopes["markup.deleted"]["background"], palette["diffRemoved"]
+                )
+
+    def test_codex_installer_links_themes(self):
+        module = load_module("codex_themes_test", REPO_ROOT / "codex/install.py")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            home = Path(tmpdir)
+            with (
+                patch.object(module.Path, "home", return_value=home),
+                patch.object(module, "is_dry_run", return_value=True),
+                patch.object(module, "render_agents_md"),
+                patch.object(module, "write_config", return_value=True),
+                patch.object(module, "write_model_catalog"),
+                patch.object(module, "link_directory") as link,
+            ):
+                self.assertTrue(module.configure_codex())
+            link.assert_any_call(REPO_ROOT / "codex/themes", home / ".codex/themes")
+
+    def test_codex_proxy_models_review_with_their_own_model(self):
+        module = load_module("codex_reviewer_test", REPO_ROOT / "codex/install.py")
+        catalog = json.loads(module.render_model_catalog(REPO_ROOT / "codex"))
+        for model in catalog["models"]:
+            with self.subTest(model=model["slug"]):
+                if "/" in model["slug"]:
+                    self.assertEqual(model["auto_review_model_override"], model["slug"])
+                else:
+                    self.assertIsNone(model.get("auto_review_model_override"))
 
     def test_opencode_public_config_leaves_provider_to_private_overlay(self):
         config = json.loads((REPO_ROOT / "opencode/opencode.json.symlink").read_text())
@@ -663,6 +737,23 @@ class AgentAllowRuleTests(unittest.TestCase):
         for command in ["git status", "git commit -m x", "gh pr view 1", "ls -la"]:
             with self.subTest(command=command):
                 self.assertEqual(codex_decision(rules, command), "allow")
+
+    def test_codex_reviews_amend_without_allowing_hook_bypass(self):
+        rules = codex_rules(REPO_ROOT / "codex/rules/dotfiles.rules")
+        self.assertEqual(codex_decision(rules, "git commit --amend -m x"), "prompt")
+        self.assertEqual(
+            codex_decision(rules, "git commit --no-verify -m x"), "forbidden"
+        )
+        self.assertEqual(
+            codex_decision(rules, "git push --force"), "forbidden"
+        )
+
+    def test_codex_saved_approvals_do_not_bypass_task_runner_sandbox(self):
+        rules = codex_rules(REPO_ROOT / "codex/rules/dotfiles.rules")
+        rules += codex_rules(REPO_ROOT / "codex/rules/default.rules")
+        self.assertEqual(codex_decision(rules, "mise run check"), "sandboxed")
+        self.assertEqual(codex_decision(rules, "git push"), "allow")
+        self.assertEqual(codex_decision(rules, "git push --force"), "forbidden")
 
     def test_this_repository_has_no_codex_allow_rules(self):
         # check.py runs tests/ and install.py, which the sandboxed agent can edit.
