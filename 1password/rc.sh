@@ -3,8 +3,8 @@
 # machine, the app's dialog would open on a screen nobody is looking at,
 # so `op` keeps using session tokens (`eval $(op signin)`) there.
 #
-# Checked on every call, not at shell startup: a Rex terminal can outlive
-# the app that opened it and be picked up from another machine. An
+# Checked on every call, not at shell startup: a Rex terminal can be
+# taken over from another machine (see rex/README.md). An
 # OP_BIOMETRIC_UNLOCK_ENABLED that is already set wins.
 #
 # Only defined where the desktop app is installed; elsewhere (servers,

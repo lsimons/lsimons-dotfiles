@@ -701,7 +701,7 @@ since each one lets another machine in:
   1Password for the AI key's passphrase (the dialog would open on the
   machine's screen); run `ssh-add-ai` and paste it, once per boot.
   Also in a Rex terminal, `zed` is a shell function (`rex/rc.sh`, on
-  every machine, no opt-in). When the Rex app that opened the terminal is
+  every machine, no opt-in). When the Rex app that owns the terminal is
   on another machine, `zed PATH...` asks that app to open
   `zed://ssh/<this host>/<absolute path>`, so Zed starts in front of you
   and edits here over SSH; with no path it opens the current directory.
@@ -861,8 +861,8 @@ Where the 1Password desktop app is installed, `op` is a shell function
   `eval $(op signin)`. The app's dialog would open on this machine's
   screen. The same applies when Rex cannot say which it is.
 
-"Used from" is decided as for `zed` (see [Remote access](#remote-access-remoteaccess)):
-the Rex app that opened the terminal counts while it stays attached. Set
+"Used from" is decided as for `zed`: by the Rex app that currently owns
+the terminal (see [rex/README.md](./rex/README.md)). Set
 `OP_BIOMETRIC_UNLOCK_ENABLED` yourself to override it. Scripts that run
 the `op` binary directly do not go through the function.
 

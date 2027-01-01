@@ -2,7 +2,7 @@
 """Open paths in Zed on the machine a Rex terminal or SSH session is used from.
 
 `rex/rc.sh` wraps `zed` with this in every Rex terminal. When the Rex app
-that opened the terminal is on another machine, each path is turned into
+that owns the terminal is on another machine, each path is turned into
 a `zed://ssh/<this host>/<absolute path>` URL and that app is asked to
 open it (its `client.url.open` action), so Zed starts there and reaches
 back here over SSH. That needs this host to accept SSH from the other
@@ -16,9 +16,11 @@ Exits with EXIT_LOCAL when there is nothing remote to do: neither a Rex
 terminal nor an SSH session, or the Rex app is on this machine. The
 wrapper then runs the real `zed`.
 
-Which app: the one that opened this terminal (the block's owner), while
-it is still attached to the session. Otherwise the only remote app
-attached to the session; with several, it refuses rather than guess.
+Which app: the one that owns this terminal's block, while it is attached
+to the session. The owner is the app that last claimed the block, not
+the one that created it; see README.md in this directory. Otherwise the
+only remote app attached to the session; with several, it refuses rather
+than guess.
 "Remote" means connected over anything but the server's unix socket.
 
 A Rex app too old to offer `client.url.open` gets the URL printed as a
@@ -67,7 +69,7 @@ def pick_client(clients, owner_id, session_id):
     """The remote Rex app to open Zed on, or None to open it locally.
 
     Raises RexError when several remote apps are attached and none of
-    them opened this terminal.
+    them owns this terminal.
     """
     apps = [
         client
@@ -83,7 +85,7 @@ def pick_client(clients, owner_id, session_id):
     if len(remote) > 1:
         labels = ", ".join(sorted(client_label(client) for client in remote))
         raise RexError(
-            f"this terminal's own Rex app is gone and several remote ones are attached ({labels}); "
+            f"no attached Rex app owns this terminal and several remote ones are attached ({labels}); "
             "not guessing which should open Zed"
         )
     return remote[0] if remote else None
