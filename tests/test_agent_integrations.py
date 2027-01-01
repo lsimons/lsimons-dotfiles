@@ -939,6 +939,10 @@ class AgentAllowRuleTests(unittest.TestCase):
             "lsattr",
             "git status-other",
             "gh pr viewer",
+            "go env -w GOPROXY=direct",
+            "go env -json -w GOPROXY=direct",
+            "go env -u GOPROXY",
+            "go env -json -u GOPROXY",
         ]:
             with self.subTest(command=command):
                 self.assertEqual(
@@ -966,6 +970,10 @@ class AgentAllowRuleTests(unittest.TestCase):
         config = json.loads((REPO_ROOT / "opencode/opencode.json.symlink").read_text())
         for command in [
             "git commit -m x --no-verify",
+            "git commit -n -m x",
+            "git commit -m x -n",
+            "git push --no-verify",
+            "git push origin --no-verify",
             "git credential",
             "git credential fill",
             "gh auth token",
