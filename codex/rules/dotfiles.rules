@@ -33,8 +33,12 @@ prefix_rule(pattern = ["npm", "view"], decision = "allow")
 prefix_rule(pattern = ["python3", "--version"], decision = "allow")
 prefix_rule(pattern = [["node", "gh"], "--version"], decision = "allow")
 
-# Destructive git operations always remain blocked.
-prefix_rule(pattern = ["git", "commit", ["--amend", "--no-verify"]], decision = "forbidden")
+# Amending is permitted only for our own session work under AGENTS.md's
+# history-preservation conditions. Send it to the reviewer to check context.
+prefix_rule(pattern = ["git", "commit", "--amend"], decision = "prompt")
+
+# Destructive git operations and bypassing commit hooks remain blocked.
+prefix_rule(pattern = ["git", "commit", "--no-verify"], decision = "forbidden")
 prefix_rule(pattern = ["git", "push", ["--force", "-f", "--delete", "-d", "--prune"]], decision = "forbidden")
 prefix_rule(pattern = ["git", "reset", "--hard"], decision = "forbidden")
 prefix_rule(pattern = ["git", "clean", "-f"], decision = "forbidden")

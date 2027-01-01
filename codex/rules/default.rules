@@ -1,0 +1,5 @@
+# Task runners execute repository code: keep them inside the sandbox.
+# See docs/AGENT_SANDBOX_TRUST_MODEL.md.
+prefix_rule(pattern=["git", "push"], decision="allow")
+prefix_rule(pattern=["gh", "pr", "create"], decision="allow")
+prefix_rule(pattern=["gh", "search", "code"], decision="allow")

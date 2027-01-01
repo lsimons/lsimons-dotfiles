@@ -166,7 +166,7 @@ The installation script (`./script/install.py`) will:
 | `claude/` | Claude Code CLI and configuration; `ccusage` (mise npm tool) for the status line's monthly spend |
 | `claude-docker/` | [claude-docker](https://github.com/schubergphilis/claude-docker): checkout in `~/git/sbp/claude-docker`, a `claude-docker` wrapper on PATH, `~/.claude/settings.docker.json`, the `claude-code:local` image, and a personal `claude-code-lsimons:local` image on top of it with mise. **Opt-in per machine** via `claude.docker` |
 | `colors/` | `pastel` color CLI + docs for theme/palette files across tools |
-| `codex/` | OpenAI Codex CLI and configuration |
+| `codex/` | OpenAI Codex CLI: shared instructions and skills, sandboxed auto-review, LSD Warm Light/Dark themes, AI Git config, and a footer with model/reasoning, directory, branch and remaining context |
 | `copilot/` | GitHub Copilot CLI: agent instructions, skills, Copilot Fusion, autopilot and Assisted Permissions by default, no `Co-authored-by` trailer, the terminal's colours as theme, git-config-ai routing, sandbox paths preset (opt in with `/sandbox enable`; commits can't be signed inside it), Claude Code's deny and ask rules where Copilot can express them, a quieter screen (no tab bar or duplicated footer items), and a status line with context, session spend and `ccusage` monthly spend |
 | `docker/` | Rancher Desktop on macOS; the docker engine, compose and buildx on Linux |
 | `dock/` | Pins apps to the macOS Dock via dockutil (runs last). **macOS only** |
@@ -215,6 +215,28 @@ The installation script (`./script/install.py`) will:
 | `wordpress/` | WordPress shell environment |
 | `zed/` | Zed editor (Zed Industries' classic snap on Debian/Ubuntu; no aarch64 Linux build — config only there) |
 | `zsh/` | ZSH itself and its directories |
+
+### Codex appearance and approvals
+
+Codex installs the LSD Warm Light and Dark TextMate themes into
+`~/.codex/themes`; Light is the default. Use `/theme` to preview or switch
+to `lsd-warm-dark`. The themes reuse Claude Code's palette for syntax,
+diff backgrounds and supported UI accents; they do not reproduce every
+Claude UI element. Pair them with the matching terminal theme for the
+terminal background and ANSI colours.
+
+The footer shows model/reasoning, directory, branch and remaining context;
+`/statusline` can customize it further. Welcome tooltips are off. Codex's
+built-in footer does not reproduce Claude's `ccusage` monthly spend display.
+
+Eligible approval requests use Auto-review, with the workspace-write
+sandbox still enforced. Provider-qualified proxy models review with the
+selected model rather than requiring `codex-auto-review` on the proxy.
+Live reviewer availability depends on the provider; use `/status` to check
+the active permissions and `/approve` to inspect review denials. To return
+to manual review, set `approvals_reviewer = "user"` in the base config.
+See [the sandbox trust model](docs/AGENT_SANDBOX_TRUST_MODEL.md) for the
+command-rule boundaries.
 
 ## For AI Agents
 

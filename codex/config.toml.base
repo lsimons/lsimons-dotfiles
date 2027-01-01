@@ -2,6 +2,7 @@ model_catalog_json = "/Users/lsimons/.codex/models.json"
 personality = "pragmatic"
 model_reasoning_effort = "medium"
 approval_policy = "on-request"
+approvals_reviewer = "auto_review"
 sandbox_mode = "workspace-write"
 web_search = "cached"
 
@@ -23,7 +24,9 @@ enabled = false
 enabled = false
 
 [tui]
-status_line = ["model-with-reasoning", "context-remaining", "git-branch"]
+theme = "lsd-warm-light"
+status_line = ["model-with-reasoning", "current-dir", "git-branch", "context-remaining"]
+show_tooltips = false
 
 [projects."/Users/lsimons/git/lsimons/lsimons-dotfiles"]
 trust_level = "trusted"

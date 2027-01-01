@@ -14,6 +14,7 @@ theme lives so the palette stays in sync as it evolves.
 | Tool | File(s) | Notes |
 | ---- | ------- | ----- |
 | **Ghostty** (terminal) | `ghostty/LSD-Warm-Light.symlink`, `ghostty/LSD-Warm-Dark.symlink` | Native ghostty theme files. Selected via `theme = ...` in `ghostty/config.symlink`. Palette is `palette = N=#rrggbb` (16 ANSI slots) plus `background` / `foreground` / `cursor-color` / `selection-*`. |
+| **Codex CLI** | `codex/themes/lsd-warm-light.tmTheme`, `codex/themes/lsd-warm-dark.tmTheme` | TextMate themes linked into `~/.codex/themes`. Light is selected in `codex/config.toml.base`; use `/theme` to switch. Covers syntax, diff backgrounds and supported UI/status-line accents; terminal colours still come from the terminal theme. |
 | **Zed** (editor) | `zed/lsd-warm.json.symlink` | Custom theme JSON containing both `LSD Warm Dark` and `LSD Warm Light` variants. Active theme selected in `zed/settings.json.symlink` (`"theme": ...`). Edit per-token colors under `style.syntax.*`; edit the chrome under the other top-level keys (`background`, `border`, `text`, ...). |
 | **Powerlevel10k** (zsh prompt) | `oh-my-zsh/p10k.zsh.symlink` | All ~95 segment foregrounds route through a `local -A clr=(...)` table near the top of the file, populated from the LSD Warm Light palette. See [p10k.COLORS.md](./p10k.COLORS.md) for the full mapping and re-application recipe (after re-running `p10k configure`). |
 | **Oh My Zsh** prompt | `oh-my-zsh/rc.zsh` | Loads the p10k config above. |

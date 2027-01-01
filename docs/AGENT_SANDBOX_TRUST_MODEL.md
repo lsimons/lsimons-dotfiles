@@ -119,6 +119,14 @@ Rules that follow from that:
 
 Known residuals:
 
+- Codex routes eligible approval requests to Auto-review while keeping the
+  workspace-write sandbox. Provider-qualified proxy models explicitly review
+  with their own model rather than assuming the proxy serves
+  `codex-auto-review`. This is a separate review invocation, not a blanket
+  allow. `git commit --amend` prompts for review against `AGENTS.md`'s
+  history-preservation conditions; `--no-verify` remains forbidden. Prefix
+  rules see flags only in their listed positions, so this is not a complete
+  flag parser.
 - Codex allows `git commit` outside the sandbox, and commit hooks run.
   This relies on Codex keeping `.git/` read-only in the sandbox, so the
   agent cannot set `core.hooksPath` itself; a repository whose hooks
