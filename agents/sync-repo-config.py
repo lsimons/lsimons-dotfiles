@@ -123,19 +123,18 @@ def build_codex_rules(tasks: list[str]) -> str:
 
 
 def build_opencode_config(tasks: list[str]) -> dict:
-    """Return OpenCode bash permissions for the given mise task names.
+    """Return native OpenCode V2 shell permissions for the mise task names.
 
     OpenCode has no sandbox and a task body is repository-controlled code,
     so each task is "ask" rather than "allow".
     """
-    bash = {
-        command: "ask"
+    permissions = [
+        {"action": "shell", "resource": f"mise run {task} *", "effect": "ask"}
         for task in tasks
-        for command in (f"mise run {task}", f"mise run {task} *")
-    }
+    ]
     return {
         "$schema": "https://opencode.ai/config.json",
-        "permission": {"bash": bash},
+        "permissions": permissions,
     }
 
 

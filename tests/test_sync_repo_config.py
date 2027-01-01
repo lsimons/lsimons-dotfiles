@@ -22,7 +22,7 @@ def load_sync_module():
 class MiseTaskTomlParsingTests(unittest.TestCase):
     def test_parse_tasks_supports_valid_toml_forms(self):
         module = load_sync_module()
-        content = '''
+        content = """
 [tasks]
 inline = "echo inline"
 "quoted:name" = { run = "echo quoted" }
@@ -30,7 +30,7 @@ inline = "echo inline"
 [tasks.multiline]
 description = "A table declared across lines"
 run = "echo multiline"
-'''
+"""
         with tempfile.TemporaryDirectory() as tmpdir:
             mise_toml = Path(tmpdir) / ".mise.toml"
             mise_toml.write_text(content)
@@ -75,7 +75,11 @@ class WriteGeneratedBackupTests(unittest.TestCase):
 
             self.assertEqual(target.read_text(), "generated content")
             backup = (
-                home / ".dotfiles-backup" / "timestamp" / "repo" / ".claude"
+                home
+                / ".dotfiles-backup"
+                / "timestamp"
+                / "repo"
+                / ".claude"
                 / "settings.json"
             )
             self.assertEqual(backup.read_text(), "hand-written content")
@@ -104,8 +108,13 @@ class WriteGeneratedBackupTests(unittest.TestCase):
             self.assertEqual(elsewhere.read_text(), "outside the repo")
 
             backup = (
-                home / ".dotfiles-backup" / "timestamp" / "repo" / ".codex"
-                / "rules" / "mise.rules"
+                home
+                / ".dotfiles-backup"
+                / "timestamp"
+                / "repo"
+                / ".codex"
+                / "rules"
+                / "mise.rules"
             )
             self.assertTrue(backup.is_symlink())
             self.assertEqual(backup.readlink(), elsewhere)
@@ -126,7 +135,11 @@ class WriteGeneratedBackupTests(unittest.TestCase):
 
             self.assertFalse(target.exists())
             backup = (
-                home / ".dotfiles-backup" / "timestamp" / "repo" / ".opencode"
+                home
+                / ".dotfiles-backup"
+                / "timestamp"
+                / "repo"
+                / ".opencode"
                 / "opencode.json"
             )
             self.assertEqual(backup.read_text(), "stale content")
@@ -222,7 +235,7 @@ class TaskNameValidationTests(unittest.TestCase):
                 return module.parse_tasks(mise_toml)
 
     def test_skips_wildcard_and_whitespace_task_names(self):
-        content = '''
+        content = """
 [tasks]
 check = "true"
 "*" = "true"
@@ -231,7 +244,7 @@ check = "true"
 "x;y" = "true"
 "-C" = "true"
 "ns:build_1.2-x" = "true"
-'''
+"""
         self.assertEqual(self.parse(content), ["check", "ns:build_1.2-x"])
 
     def test_tasks_that_is_not_a_table_yields_nothing(self):
@@ -247,7 +260,8 @@ check = "true"
         )
         opencode = module.build_opencode_config(tasks)
         self.assertEqual(
-            sorted(opencode["permission"]["bash"]), ["mise run ok", "mise run ok *"]
+            opencode["permissions"],
+            [{"action": "shell", "resource": "mise run ok *", "effect": "ask"}],
         )
 
 
@@ -258,8 +272,12 @@ class GeneratedDecisionTests(unittest.TestCase):
 
     def test_opencode_asks_before_running_tasks(self):
         module = load_sync_module()
-        bash = module.build_opencode_config(["check"])["permission"]["bash"]
-        self.assertEqual(bash, {"mise run check": "ask", "mise run check *": "ask"})
+        config = module.build_opencode_config(["check"])
+        self.assertNotIn("permission", config)
+        self.assertEqual(
+            config["permissions"],
+            [{"action": "shell", "resource": "mise run check *", "effect": "ask"}],
+        )
 
     def test_claude_keeps_allowing_declared_tasks(self):
         module = load_sync_module()
@@ -372,8 +390,13 @@ class SymlinkedDirectoryRefusalTests(unittest.TestCase):
 
             self.assertFalse(rules.exists())
             backup = (
-                home / ".dotfiles-backup" / "timestamp" / "repo" / ".codex"
-                / "rules" / "mise.rules"
+                home
+                / ".dotfiles-backup"
+                / "timestamp"
+                / "repo"
+                / ".codex"
+                / "rules"
+                / "mise.rules"
             )
             self.assertTrue(backup.is_file())
 

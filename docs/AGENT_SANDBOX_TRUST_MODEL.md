@@ -89,7 +89,7 @@ list cannot be copied between them:
 | --- | --- | --- | --- |
 | Claude Code | `claude/settings.json.base` | `Bash(...)` globs; deny > ask > allow | No prompt; runs in the sandbox, and an allowlisted command that fails there is retried unsandboxed with no prompt (see `claude/sandbox-tls-gotcha.md`) |
 | Codex | `codex/rules/dotfiles.rules` | `prefix_rule` on argv, any trailing args; strictest match wins | No prompt **and outside the sandbox** |
-| OpenCode | `opencode/opencode.json.symlink` | `permission.bash` globs; last match wins | No prompt; OpenCode has no sandbox at all |
+| OpenCode | `opencode/opencode.json.symlink` | Native `permissions` globs; last match wins, plus global hard-deny `policies` | No prompt; OpenCode has no sandbox at all |
 
 Rules that follow from that:
 
@@ -97,7 +97,9 @@ Rules that follow from that:
   without a prompt.** Build, test, lint and task runners (`cargo`,
   `go test/build/vet`, `pnpm`, `uv run`, `mise tasks`, `python3 -m`)
   have no Codex allow rule, so they run inside the workspace-write
-  sandbox (still no prompt); OpenCode asks for them. `cargo` and `rustc`
+   sandbox (still no prompt); OpenCode resolves them to `ask`, which an
+   optional approval-review plugin may approve or leave for a human.
+   `cargo` and `rustc`
   count too: `rust-toolchain.toml` can point rustup at a toolchain inside
   the repository. This repository's own `.codex/rules/default.rules` is
   empty for the same reason: `script/check.py` runs `tests/`, and the
@@ -108,14 +110,17 @@ Rules that follow from that:
   log/diff/show` for `--output=<file>`, `gh auth status` for
   `--show-token`) or paired with a deny (Claude and OpenCode: `find
   -exec/-ok/-delete/-fprint*/-fls`, `git log/diff/show --output`, Claude:
-  `gh auth status -t`, `git credential`). Codex's forbidden rules for
+   `gh auth status -t`, `git credential`). OpenCode also hard-denies
+   hook-bypass and token commands through global policies; ordinary
+   project/agent allows and saved approvals cannot lift those ceilings.
+   Codex's forbidden rules for
   token flags only see them in one argv position; the sandbox is the
   backstop for the rest.
 - **No `gh api` allow rules.** A path glob such as
   `gh api repos/*/contents/*` also matches `-X PUT`, `-f`, `--input` and
   a `?…` suffix that routes to another endpoint, so "read-only" could not
   be expressed. Claude sends `gh api` to the classifier and asks for any
-  call with a method, field or input flag; OpenCode asks.
+   call with a method, field or input flag; OpenCode resolves them to `ask`.
 
 Known residuals:
 
@@ -134,11 +139,14 @@ Known residuals:
   workspace-editable hooks unsandboxed on commit.
 - OpenCode exports `LITELLM_API_KEY` to every command it runs (see
   `opencode/rc.sh`). With no sandbox, those commands could reach the key
-  anyway; the control is that repository code asks first.
+   anyway; the control is that repository code resolves to `ask` first,
+   rather than a static allow. If an approval-review plugin is enabled,
+   its classifier can approve that request; uncertainty must still prompt.
   `opencode/install.py` disables OpenCode 2's shared background service, so
   the key lives only in a private server that ends with the session.
 - `claude-litellm` (`claude/rc.sh`) likewise passes the proxy key to Claude
   Code as `ANTHROPIC_AUTH_TOKEN`, which the commands it runs inherit.
 - OpenCode 2 allows access outside the project by default;
-  `external_directory: ask` in `opencode/opencode.json.symlink` restores
-  the prompt. For shell commands the directory detection is best effort.
+   the `external_directory` ask rule in `opencode/opencode.json.symlink`
+   restores approval review. For shell commands the directory detection
+   is best effort.
