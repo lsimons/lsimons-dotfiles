@@ -849,6 +849,23 @@ topic turns sleep off per machine:
 
 Secrets are loaded from 1Password, not stored in git. See the [1Password topic](./1password).
 
+Where the 1Password desktop app is installed, `op` is a shell function
+(`1password/rc.sh`) that picks how to authenticate on every call:
+
+- **Used from this machine** (a local terminal, or a Rex terminal whose
+  app runs here): `OP_BIOMETRIC_UNLOCK_ENABLED=true`, so the desktop app
+  approves the request. Needs **Settings → Developer → Integrate with
+  1Password CLI** in the app.
+- **Used from another machine** (SSH, or a Rex terminal whose app is
+  elsewhere): plain `op`, with a session token from
+  `eval $(op signin)`. The app's dialog would open on this machine's
+  screen. The same applies when Rex cannot say which it is.
+
+"Used from" is decided as for `zed` (see [Remote access](#remote-access-remoteaccess)):
+the Rex app that opened the terminal counts while it stays attached. Set
+`OP_BIOMETRIC_UNLOCK_ENABLED` yourself to override it. Scripts that run
+the `op` binary directly do not go through the function.
+
 ## Customization
 
 ### Adding a New Topic

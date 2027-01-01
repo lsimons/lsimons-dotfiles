@@ -89,6 +89,21 @@ def pick_client(clients, owner_id, session_id):
     return remote[0] if remote else None
 
 
+def remote_client(block_id):
+    """The remote Rex app terminal `block_id` is used from, or None if local.
+
+    Rex sets REX_BLOCK in every terminal. Newer builds no longer set
+    REX_SESSION; `rex block inspect` reports the block's session instead.
+    """
+    clients = rex_json("client", "ls").get("clients", [])
+    block_info = rex_json("block", "inspect", block_id)
+    owner_id = block_info.get("block", {}).get("owner")
+    session_id = block_info.get("session_id") or os.environ.get("REX_SESSION")
+    if not session_id:
+        raise RexError(f"rex block inspect {block_id} did not report a session")
+    return pick_client(clients, owner_id, session_id)
+
+
 def offers_open_url(client_id):
     """Whether that Rex app can be asked to open a URL. Older builds cannot."""
     actions = rex_json("client", "inspect", client_id).get("actions", [])
@@ -119,19 +134,11 @@ def zed_url(host, path, cwd):
 
 
 def main(argv):
-    # Rex sets REX_BLOCK in every terminal. Newer builds no longer set
-    # REX_SESSION; `rex block inspect` reports the block's session instead.
     block_id = os.environ.get("REX_BLOCK")
     ssh_from = ssh_client_address()
     if block_id:
         try:
-            clients = rex_json("client", "ls").get("clients", [])
-            block_info = rex_json("block", "inspect", block_id)
-            owner_id = block_info.get("block", {}).get("owner")
-            session_id = block_info.get("session_id") or os.environ.get("REX_SESSION")
-            if not session_id:
-                raise RexError(f"rex block inspect {block_id} did not report a session")
-            client = pick_client(clients, owner_id, session_id)
+            client = remote_client(block_id)
         except RexError as exc:
             print(f"zed: {exc}", file=sys.stderr)
             return EXIT_ERROR
