@@ -137,6 +137,11 @@ def configure_opencode():
     link_file(cli_json_source, cli_json)
     link_directory(themes_source, opencode_dir / "themes")
     link_directory(SKILLS_DIR, opencode_dir / "skills")
+    # Link only our plugin, never replace the directory containing other plugins.
+    link_directory(
+        dotfiles / "opencode" / "plugins" / "context-bar",
+        opencode_dir / "plugins" / "context-bar",
+    )
 
     # OpenCode 2 reads cli.json instead of tui.json.
     for legacy in (legacy_config_json, legacy_tui_json):

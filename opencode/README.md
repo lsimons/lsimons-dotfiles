@@ -27,6 +27,18 @@ hiding reasoning/sidebar clutter and using unified working-tree diffs.
 The session tab strip is disabled; Rex owns terminal tabs instead.
 Tools remain visible in `opencode mini`; its footer shows model and usage.
 
+The CLI-only `plugins/context-bar/tui.tsx` adds a ten-cell context bar and
+used/model-limit token counts to the full TUI footer. It preserves the built-in
+cost/cache/subagent information and hides on terminals narrower than 100 columns.
+Colors follow the Claude statusline: green below 50%, yellow from 50%, red from
+80%. Unknown usage or model limits show `ctx unknown`, not an empty bar.
+Accounting matches OpenCode 2.7.0: the latest assistant step after completed
+compaction, before any undo boundary, including input/output/reasoning/cache
+tokens. It is a last-step estimate, not a tokenizer for newly added context.
+The plugin uses the TUI's cached data only: no model calls, network, secrets,
+server hooks or permission changes. Node.js 22+ runs its dependency-free tests
+inside `mise run check`; OpenCode supplies its runtime Solid/TUI dependencies.
+
 Shortcuts use the default `Ctrl+X` leader:
 
 - `Ctrl+X`, then `D`: open diffs.
