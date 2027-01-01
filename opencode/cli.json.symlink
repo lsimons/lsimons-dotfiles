@@ -14,7 +14,7 @@
     "markdown": "rendered",
     "permissions": "prompt"
   },
-  "tabs": { "mode": "auto", "scope": "cwd", "indicators": "status" },
+  "tabs": { "mode": "off", "scope": "cwd", "indicators": "status" },
   "diffs": { "source": "working", "view": "unified", "wrap": "word", "tree": true },
   "attention": {
     "notifications": true,
