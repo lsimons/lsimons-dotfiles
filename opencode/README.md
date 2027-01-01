@@ -3,13 +3,15 @@
 `opencode.json.symlink` uses native V2 ordered permissions. Shell commands,
 outside-project access and subagent launches resolve to `ask` by default.
 Routine inspection has narrow command-boundary allows; Git mutations,
-`head`, `find` and repository-code runners require approval review.
+`go env -w`/`-u`, `head`, `find` and repository-code runners require approval review.
 Existing dangerous-command denies remain, with amend/no-verify/reset flags
 also covered in later positions. These are lexical rules, not an exhaustive
 shell or Git security model.
 
 Global `policies` hard-deny hook bypass and common token-revealing commands
-after agent rules and saved approvals. They are not an exfiltration sandbox.
+after agent rules and saved approvals, including `git commit -n` and
+`git push --no-verify`. They are not an exfiltration sandbox or an exhaustive
+list of ways to disable hooks.
 The optional approval plugin and its provider/model configuration live in
 the private overlay. Keep CLI permission mode at `prompt`, and never use
 `--auto` to approve a classifier's fallback prompts.
