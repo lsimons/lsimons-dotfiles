@@ -136,13 +136,13 @@ Illustrative conservative baseline:
     { "action": "shell", "resource": "git diff *--output*", "effect": "deny" },
     { "action": "shell", "resource": "git log *--output*", "effect": "deny" },
     { "action": "shell", "resource": "git show *--output*", "effect": "deny" },
-    { "action": "shell", "resource": "git commit *--no-verify*", "effect": "deny" },
-    { "action": "shell", "resource": "git commit *--amend*", "effect": "ask" }
+    { "action": "shell", "resource": "git commit *--amend*", "effect": "ask" },
+    { "action": "shell", "resource": "git commit *--no-verify*", "effect": "deny" }
   ]
 }
 ```
 
-Shapes/matching: [1]. This reduced allowlist intentionally makes branch mutation, commit/rm/pull/push, find/head and task runners prompt. Reintroduce only reviewed commands; retain the existing complete dangerous-command denies during migration. Amend ask is an **optional** change from the current deny, reflecting conditional history-preservation instructions: confirm it first. Flags remain lexical, not exhaustive Git semantics.
+Shapes/matching: [1]. This reduced allowlist intentionally makes branch mutation, commit/rm/pull/push, find/head and task runners prompt. Reintroduce only reviewed commands; retain the existing complete dangerous-command denies during migration. Amend ask is an **optional** change from the current deny, reflecting conditional history-preservation instructions: confirm it first. Keep the no-verify deny last so combining both flags cannot override it. Flags remain lexical, not exhaustive Git semantics.
 
 Add global hard ceilings for genuinely non-negotiable actions. Example:
 
@@ -241,6 +241,8 @@ No proposed rules were exercised against the live permission engine in this rese
 5. Validate new features against installed v2.7.0, inspect warnings, and do not infer support from schema acceptance alone. Invalid policy statements may be dropped. [6][9]
 
 ## 6. Open questions and documentation gaps
+
+An independent read-only verification pass checked the principal permission, policy, auto-mode and UI claims against official V2 documentation. It found an example-ordering defect (amend ask overriding no-verify deny), corrected above. It did not runtime-test the proposed settings on v2.7.0.
 
 - **Safety target:** fewer routine prompts, or mandatory independent intent-aware review? Narrow permissions address the first now; the second needs a plugin or continued Claude use, not autoaccept.
 - **Workflow tightening:** should commits/hooks, branch changes, pull/rebase and pushes remain no-prompt? Existing convenience grants are meaningful host-risk decisions.
