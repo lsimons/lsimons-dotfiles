@@ -218,6 +218,11 @@ The installation script (`./script/install.py`) will:
 
 ### Codex appearance and approvals
 
+The model catalog lists only the current GPT-6 and Claude 5.5 proxy models,
+with `azure/gpt-6-1-sol` first (the catalog default). The private overlay
+sets the active model and provider. Older entries in `codex/models.json.base`
+are compatibility templates for the generator, not installed model choices.
+
 Codex installs the LSD Warm Light and Dark TextMate themes into
 `~/.codex/themes`; Light is the default. Use `/theme` to preview or switch
 to `lsd-warm-dark`. The themes reuse Claude Code's palette for syntax,

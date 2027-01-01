@@ -126,11 +126,13 @@ def install_codex():
 
 
 def render_model_catalog(topic_dir):
-    """Expand compact proxy aliases from existing, compatible model templates."""
+    """Render only current proxy models from compatible legacy templates."""
     catalog = json.loads((topic_dir / "models.json.base").read_text())
     templates = {model["slug"]: model for model in catalog["models"]}
+    catalog["models"] = []
 
-    for spec in PROXY_MODELS:
+    # The first model is the catalog default: GPT-6.1 Sol.
+    for priority, spec in enumerate(PROXY_MODELS, start=1):
         model = copy.deepcopy(templates[spec["source"]])
         model.update(
             slug=spec["slug"],
@@ -138,6 +140,8 @@ def render_model_catalog(topic_dir):
             description=spec["description"],
             context_window=spec["context_window"],
             max_context_window=spec["context_window"],
+            priority=priority,
+            availability_nux=None,
         )
         if spec.get("claude"):
             model["supported_reasoning_levels"] = model["supported_reasoning_levels"][
@@ -145,7 +149,6 @@ def render_model_catalog(topic_dir):
             ]
             model["additional_speed_tiers"] = []
             model["service_tiers"] = []
-            model["availability_nux"] = None
             for container, key in (
                 (model, "base_instructions"),
                 (model["model_messages"], "instructions_template"),
