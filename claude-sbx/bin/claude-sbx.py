@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """claude-sbx: run Claude Code in a local Docker Sandbox (sbx) for this repo.
 
-    claude-sbx [DIR [EXTRA_DIR[:ro] ...]] [-- claude args]
+    claude-sbx [--direct] [DIR [EXTRA_DIR[:ro] ...]] [-- claude args]
     claude-sbx --build
     claude-sbx --sync [DIR]
 
 The sandbox is named after the repository (or directory) and created on
-first use from the claude-sbx:local template; later runs reuse it. The repo
-is mounted read-write at its host path ("direct mode"). Each start copies
-your Claude config and git identity into the sandbox, as claude-docker does.
-When Claude exits, its transcripts are copied to the host; --sync does only that.
+first use from the claude-sbx:local template; later runs reuse it. Claude works
+on a private clone at the repo's host path, with the repo itself mounted
+read-only at /run/sandbox/source ("clone mode"). --direct mounts the directory
+read-write instead. Each start copies your Claude config and git identity into
+the sandbox, as claude-docker does. Commits are signed with the AI signing key
+through the forwarded SSH agent. When Claude exits, its transcripts are copied
+to the host and unpushed work is listed; --sync does only that.
 
 Claude skips permission prompts and its own Bash sandbox: the sbx sandbox
 replaces both. Deny and ask rules still apply.
@@ -45,6 +48,9 @@ IMAGE_DIR = REPO_ROOT / "claude-sbx" / "image"
 BUILD_CONTEXT = REPO_ROOT / "claude-docker" / "image"
 MARKER = "/usr/local/share/claude-sbx"
 SANDBOX_CLAUDE_DIR = "/home/agent/.claude"
+# Where sbx mounts the host repository, in clone mode only.
+CLONE_SOURCE = "/run/sandbox/source"
+ALLOWED_SIGNERS = "/etc/claude-sbx-allowed-signers"
 STRIP_PREFIXES = ("lsimons-", "labs-")
 # Copied from ~/.claude on every start, replacing what the sandbox has.
 CONFIG_ITEMS = ("agents", "commands", "skills", "themes", "statusline-command.sh")
@@ -118,7 +124,11 @@ def check_ours(name):
         )
 
 
-def ensure_sandbox(name, workspaces):
+def is_clone(name):
+    return in_sandbox(name, f"test -d {CLONE_SOURCE}", check=False).returncode == 0
+
+
+def ensure_sandbox(name, workspaces, direct):
     """Create the sandbox, or check that the existing one is ours and fits."""
     if not sandbox_exists(name):
         sbx(
@@ -128,10 +138,17 @@ def ensure_sandbox(name, workspaces):
             "--pull", "never",
             # The shared skills store would mount over the skills copied below.
             "--skills", "off",
+            *([] if direct else ["--clone"]),
             *workspaces,
         )  # fmt: skip
         return
     check_ours(name)
+    if is_clone(name) == direct:
+        have, hint = ("direct", "add --direct") if not direct else ("clone", "leave out --direct")
+        raise Error(
+            f"sandbox '{name}' was created in {have} mode, which can't be changed; {hint} to use it, "
+            f"or remove it (this deletes its sessions and unpushed work) with: sbx rm {name}"
+        )
     for workspace in workspaces:
         path = workspace.removesuffix(":ro")
         if sbx("exec", name, "test", "-d", path, check=False).returncode != 0:
@@ -262,17 +279,139 @@ def sync_config(name, claude_dir):
     write_file(name, "settings.json", json.dumps(merged, indent=2) + "\n")
 
 
-def sync_git_identity(name):
-    for key in ("user.name", "user.email"):
+def public_keys(ssh_add):
+    """The keys in the output of a finished `ssh-add -L`, without comments."""
+    if ssh_add.returncode != 0:  # no agent, or one without keys
+        return set()
+    text = ssh_add.stdout
+    lines = (text.decode() if isinstance(text, bytes) else text).splitlines()
+    return {" ".join(line.split()[:2]) for line in lines if line.strip()}
+
+
+def ai_signing_key():
+    """The public half of this machine's ssh.aiKey, or None to not sign."""
+    config = get_machine_config()[0]
+    ssh = config.get("ssh", {})
+    if config.get("git", {}).get("sign") is False:
+        return None
+    for key in ssh.get("keys", []):
+        if key["name"] == ssh.get("aiKey") and key.get("public_key"):
+            return " ".join(key["public_key"].split()[:2])
+    return None
+
+
+def limit_ssh_agent(ai_key):
+    """Keep sbx from forwarding an SSH agent that offers more than the AI key.
+
+    sbx forwards the agent its client's SSH_AUTH_SOCK names. Claude runs
+    without prompts there, so it must not reach the owner's own keys.
+    """
+    result = subprocess.run(["ssh-add", "-L"], capture_output=True, text=True, check=False)
+    if public_keys(result) - {ai_key}:
+        os.environ.pop("SSH_AUTH_SOCK", None)
+        print(
+            "claude-sbx: not forwarding your SSH agent: it offers more than the AI signing key",
+            file=sys.stderr,
+        )
+
+
+def signing_key(name, ai_key):
+    """The key to sign with, after checking which keys the sandbox really reaches.
+
+    limit_ssh_agent can't see sbx's ssh.agentSocketPath setting, or an agent
+    forwarded by whatever started the sandbox.
+    """
+    reachable = public_keys(in_sandbox(name, "ssh-add -L", check=False))
+    if reachable - {ai_key}:
+        raise Error(
+            f"sandbox '{name}' can use SSH keys other than the AI signing key. Check "
+            f"`sbx settings get ssh.agentSocketPath`, then run `sbx stop {name}` and try again"
+        )
+    if ai_key and not reachable:
+        print(
+            "claude-sbx: warning: commits will be unsigned: the SSH agent doesn't offer the AI "
+            "signing key (ssh.aiKey); load it with ssh-add and restart",
+            file=sys.stderr,
+        )
+    return ai_key if reachable else None
+
+
+def sync_git_config(name, key):
+    """Set the git identity, and sign commits with key unless it is None."""
+    settings = {"commit.gpgsign": "true" if key else "false"}
+    if key:
+        settings["gpg.format"] = "ssh"
+        settings["user.signingkey"] = f"key::{key}"
+    for option in ("user.name", "user.email"):
         result = subprocess.run(
-            ["git", "config", "--global", "--get", key],
+            ["git", "config", "--global", "--get", option],
             capture_output=True,
             text=True,
             check=False,
         )
         value = result.stdout.strip()
         if value:
-            sbx("exec", "-u", "root", name, "git", "config", "--system", key, value)
+            settings[option] = value
+    config_home = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+    signers = config_home / "git" / "allowed-signers"  # written by git/install.py
+    text = signers.read_bytes() if signers.is_file() else b""
+    if text:
+        settings["gpg.ssh.allowedSignersFile"] = ALLOWED_SIGNERS
+    script = f"cat > {ALLOWED_SIGNERS}"
+    for option, value in settings.items():
+        script += f" && git config --system {option} {shlex.quote(value)}"
+    in_sandbox(name, script, user="root", stdin=text)
+
+
+def sandbox_only_work(name, root):
+    """What the sandbox's clone holds that the host repository and its remotes lack.
+
+    Returns the number of uncommitted files and {branch: number of commits}.
+    """
+    script = (
+        f"cd {shlex.quote(str(root))} && git status --porcelain | wc -l && "
+        "git for-each-ref --format='%(objectname) %(refname:lstrip=2)' refs/heads | "
+        'while read -r tip branch; do echo "$(git rev-list --count "$tip" --not --remotes) '
+        '$tip $branch"; done'
+    )
+    uncommitted, *lines = in_sandbox(name, script).stdout.decode(errors="replace").splitlines()
+    branches = {}
+    for line in lines:
+        count, tip, branch = line.split(" ", 2)
+        # The sandbox wrote this, so check what goes into a host command.
+        if int(count) == 0 or not re.fullmatch(r"[0-9a-f]{40,64}", tip):
+            continue
+        fetched = subprocess.run(
+            ["git", "-C", str(root), "-c", "core.fsmonitor=false", "cat-file", "-e", tip],
+            capture_output=True,
+            check=False,
+        )
+        if fetched.returncode != 0:
+            branches[re.sub(r"[^!-~]", "?", branch)] = int(count)
+    return int(uncommitted), branches
+
+
+def remind_of_work(name, root):
+    """Say which work would be lost with the sandbox, and how to fetch it."""
+    try:
+        uncommitted, branches = sandbox_only_work(name, root)
+    except (OSError, ValueError, subprocess.CalledProcessError) as e:
+        print(f"claude-sbx: warning: could not check for unpushed work: {e}", file=sys.stderr)
+        return
+    if branches:
+        print(f"claude-sbx: unpushed commits in sandbox '{name}':")
+        for branch, count in branches.items():
+            print(f"  {branch} ({count})")
+        # sbx serves the remote only while the sandbox runs.
+        print(
+            f"Fetch them with:\n  sbx exec {name} true && "
+            f"git -C {shlex.quote(str(root))} fetch sandbox-{name}"
+        )
+    if uncommitted:
+        print(
+            f"claude-sbx: {uncommitted} uncommitted file(s) in sandbox '{name}'; "
+            "a fetch does not get those"
+        )
 
 
 def monthly_cost():
@@ -390,13 +529,18 @@ def parse_args(argv):
         argv, claude_args = argv[:split], argv[split + 1 :]
     parser = argparse.ArgumentParser(
         prog="claude-sbx",
-        usage="claude-sbx [DIR [EXTRA_DIR[:ro] ...]] [-- claude args]",
+        usage="claude-sbx [--direct] [DIR [EXTRA_DIR[:ro] ...]] [-- claude args]",
         description="Run Claude Code in a local Docker Sandbox for this repository.",
         allow_abbrev=False,
     )
     parser.add_argument("dirs", nargs="*", help="workspace (default: .), then extra ones")
+    parser.add_argument(
+        "--direct",
+        action="store_true",
+        help="mount the directory read-write instead of working on a clone",
+    )
     parser.add_argument("--build", action="store_true", help="(re)build the template and exit")
-    parser.add_argument("--sync", action="store_true", help="only copy transcripts to the host")
+    parser.add_argument("--sync", action="store_true", help="only copy transcripts and list unpushed work")
     return parser.parse_args(argv), claude_args
 
 
@@ -422,16 +566,30 @@ def run(argv):
 
     name = sandbox_name(root)
     claude_dir = Path(os.environ.get("CLAUDE_CONFIG_DIR") or HOME / ".claude")
+    ai_key = ai_signing_key()
+    limit_ssh_agent(ai_key)  # before any sbx command, as each may forward it
     if args.sync:
         if not sandbox_exists(name):
             raise Error(f"no sandbox named '{name}'")
         check_ours(name)
         print(f"claude-sbx: copied {sync_transcripts(name, claude_dir)} transcript file(s)")
+        if is_clone(name):
+            remind_of_work(name, root)
         return 0
-    ensure_sandbox(name, workspaces)
+    if not args.direct and not (root / ".git").is_dir():
+        raise Error(
+            f"{root} is not a Git repository's main checkout, so it can't be cloned; "
+            "use --direct to mount it read-write"
+        )
+    ensure_sandbox(name, workspaces, args.direct)
+    key = signing_key(name, ai_key)
     set_secrets(name)
     sync_config(name, claude_dir)
-    sync_git_identity(name)
+    sync_git_config(name, key)
+    # A clone's branch can lack a directory the host has.
+    if in_sandbox(name, f"test -d {shlex.quote(str(directory))}", check=False).returncode != 0:
+        print(f"claude-sbx: no {directory} in the sandbox; starting in {root}")
+        directory = root
 
     tty = ["-t"] if sys.stdin.isatty() and sys.stdout.isatty() else []
     env = [a for key in ("TERM", "COLORTERM") if key in os.environ for a in ("-e", key)]
@@ -447,6 +605,8 @@ def run(argv):
         sync_transcripts(name, claude_dir)
     except (Error, OSError, tarfile.TarError) as e:
         print(f"claude-sbx: warning: transcripts not copied to the host: {e}", file=sys.stderr)
+    if not args.direct:
+        remind_of_work(name, root)
     return returncode
 
 

@@ -3,7 +3,8 @@
 The costly mistakes are reusing a sandbox that belongs to another directory,
 dropping sbx's own settings (its auth helper and hooks), copying nothing
 because the host config is symlinked, sandbox-written files reaching the
-host's own Claude projects, and ever reaching Docker's cloud.
+host's own Claude projects, mounting the repository writable unasked, giving
+the sandbox the owner's own SSH keys, and ever reaching Docker's cloud.
 """
 
 import importlib.util
@@ -58,8 +59,11 @@ class NameTests(unittest.TestCase):
 class EnsureSandboxTests(unittest.TestCase):
     def test_creates_a_local_sandbox_from_the_template(self):
         with mock.patch.object(wrapper, "sbx", return_value=completed(stdout="")) as sbx:
-            wrapper.ensure_sandbox("x", ["/src/x"])
+            wrapper.ensure_sandbox("x", ["/src/x"], direct=True)
+            self.assertNotIn("--clone", sbx.call_args_list[-1].args)
+            wrapper.ensure_sandbox("x", ["/src/x"], direct=False)
         create = sbx.call_args_list[-1].args
+        self.assertIn("--clone", create)
         self.assertEqual(create[:2], ("create", "claude"))
         self.assertIn(wrapper.TEMPLATE, create)
         self.assertNotIn("--cloud", create)
@@ -69,14 +73,193 @@ class EnsureSandboxTests(unittest.TestCase):
         with mock.patch.object(wrapper, "sbx", side_effect=results), self.assertRaisesRegex(
             wrapper.Error, "did not create"
         ):
-            wrapper.ensure_sandbox("x", ["/src/x"])
+            wrapper.ensure_sandbox("x", ["/src/x"], direct=False)
+
+    def test_refuses_a_sandbox_in_the_other_mode(self):
+        for clone, direct, message in ((0, True, "in clone mode"), (1, False, "in direct mode")):
+            results = [completed(stdout="x\n"), completed(), completed(clone)]
+            with mock.patch.object(wrapper, "sbx", side_effect=results), self.assertRaisesRegex(
+                wrapper.Error, message
+            ):
+                wrapper.ensure_sandbox("x", ["/src/x"], direct)
+
+    def test_clone_mode_needs_a_main_checkout(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
+            wrapper, "limit_ssh_agent"
+        ), mock.patch.object(wrapper, "ai_signing_key"), mock.patch.object(wrapper, "sbx") as sbx:
+            with self.assertRaisesRegex(wrapper.Error, "use --direct"):
+                wrapper.run([tmp])
+            (Path(tmp) / ".git").write_text("gitdir: /elsewhere")  # a linked worktree
+            with self.assertRaisesRegex(wrapper.Error, "use --direct"):
+                wrapper.run([tmp])
+        sbx.assert_not_called()
 
     def test_refuses_a_sandbox_of_another_directory(self):
-        results = [completed(stdout="x\n"), completed(), completed(1)]
+        results = [completed(stdout="x\n"), completed(), completed(0), completed(1)]
         with mock.patch.object(wrapper, "sbx", side_effect=results), self.assertRaisesRegex(
             wrapper.Error, "does not mount /src/x"
         ):
-            wrapper.ensure_sandbox("x", ["/src/x"])
+            wrapper.ensure_sandbox("x", ["/src/x"], direct=False)
+
+
+class SigningTests(unittest.TestCase):
+    AI = "ssh-ed25519 AAAAai"
+    OWN = "ssh-ed25519 AAAAown"
+
+    def limited(self, returncode, stdout):
+        """Whether limit_ssh_agent keeps the agent from sbx."""
+        with mock.patch.dict(os.environ, {"SSH_AUTH_SOCK": "/agent"}), mock.patch.object(
+            wrapper.subprocess, "run", return_value=completed(returncode, stdout)
+        ), mock.patch("sys.stderr"):
+            wrapper.limit_ssh_agent(self.AI)
+            return "SSH_AUTH_SOCK" not in os.environ
+
+    def test_forwards_only_an_agent_with_just_the_ai_key(self):
+        self.assertFalse(self.limited(0, f"{self.AI} comment\n"))
+        self.assertFalse(self.limited(1, "The agent has no identities.\n"))
+        self.assertTrue(self.limited(0, f"{self.AI} comment\n{self.OWN} me\n"))
+        self.assertTrue(self.limited(0, f"{self.OWN} me\n"))
+
+    def test_checks_what_the_sandbox_reaches(self):
+        def key(ai_key, returncode, text):
+            result = completed(returncode, text.encode())
+            with mock.patch.object(wrapper, "in_sandbox", return_value=result), mock.patch(
+                "sys.stderr"
+            ):
+                return wrapper.signing_key("x", ai_key)
+
+        self.assertEqual(key(self.AI, 0, f"{self.AI} c\n"), self.AI)
+        self.assertIsNone(key(self.AI, 2, ""))
+        self.assertIsNone(key(None, 1, "The agent has no identities.\n"))
+        with self.assertRaisesRegex(wrapper.Error, "other than the AI signing key"):
+            key(self.AI, 0, f"{self.AI} c\n{self.OWN} me\n")
+        with self.assertRaisesRegex(wrapper.Error, "other than the AI signing key"):
+            key(None, 0, f"{self.OWN} me\n")
+
+    def test_finds_the_machines_ai_key(self):
+        keys = [
+            {"name": "me", "public_key": self.OWN},
+            {"name": "ai", "public_key": f"{self.AI} comment"},
+        ]
+        config = {"ssh": {"aiKey": "ai", "keys": keys}}
+        for extra, expected in (({}, self.AI), ({"git": {"sign": False}}, None)):
+            with mock.patch.object(
+                wrapper, "get_machine_config", return_value=({**config, **extra}, "host")
+            ):
+                self.assertEqual(wrapper.ai_signing_key(), expected)
+
+    def test_git_config_turns_signing_on_and_off(self):
+        for key, expected in ((self.AI, "true"), (None, "false")):
+            with mock.patch.object(wrapper, "in_sandbox") as in_sandbox:
+                wrapper.sync_git_config("x", key)
+            script = in_sandbox.call_args.args[1]
+            self.assertIn(f"commit.gpgsign {expected}", script)
+            self.assertEqual(f"user.signingkey 'key::{self.AI}'" in script, key is not None)
+
+
+def git(directory, *args):
+    identity = ["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+    result = subprocess.run(
+        ["git", "-C", str(directory), *identity, *args], capture_output=True, text=True, check=True
+    )
+    return result.stdout.strip()
+
+
+class UnpushedWorkTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.host, self.clone = Path(tmp.name) / "host", Path(tmp.name) / "clone"
+        git(tmp.name, "init", "-q", "-b", "main", str(self.host))
+        git(self.host, "commit", "-q", "--allow-empty", "-m", "one")
+        git(tmp.name, "clone", "-q", str(self.host), str(self.clone))
+
+    def remind(self):
+        def in_sandbox(_name, script, **_kwargs):
+            # In the sandbox the clone is at the host repository's path.
+            script = script.replace(str(self.host), str(self.clone))
+            return subprocess.run(["sh", "-c", script], capture_output=True, check=True)
+
+        with mock.patch.object(wrapper, "in_sandbox", side_effect=in_sandbox), mock.patch(
+            "sys.stdout", new_callable=io.StringIO
+        ) as stdout:
+            wrapper.remind_of_work("x", self.host)
+        return stdout.getvalue()
+
+    def test_reminds_until_the_commits_are_fetched(self):
+        self.assertEqual(self.remind(), "")
+        git(self.clone, "checkout", "-q", "-b", "feat/y")
+        git(self.clone, "commit", "-q", "--allow-empty", "-m", "two")
+        output = self.remind()
+        self.assertIn("  feat/y (1)\n", output)
+        self.assertNotIn("main", output)
+        self.assertIn(f"git -C {self.host} fetch sandbox-x", output)
+        git(self.host, "fetch", "-q", str(self.clone), "feat/y")
+        self.assertEqual(self.remind(), "")
+
+    def test_mentions_uncommitted_files(self):
+        (self.clone / "new").write_text("x")
+        output = self.remind()
+        self.assertIn("1 uncommitted file(s)", output)
+        self.assertNotIn("fetch sandbox-x", output)
+
+    def test_a_failed_check_only_warns(self):
+        error = subprocess.CalledProcessError(1, ["sbx"])
+        with mock.patch.object(wrapper, "in_sandbox", side_effect=error), mock.patch(
+            "sys.stderr", new_callable=io.StringIO
+        ) as stderr:
+            wrapper.remind_of_work("x", self.host)
+        self.assertIn("could not check", stderr.getvalue())
+
+
+class GitSignTests(unittest.TestCase):
+    """git sign accepts the remote sbx adds for a clone, and nothing like it."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name) / "repo"
+        git(tmp.name, "init", "-q", "-b", "main", str(self.repo))
+        self.sbx = Path(tmp.name) / "bin" / "sbx"
+        self.sbx.parent.mkdir()
+        self.sbx.write_text("#!/bin/sh\n")
+        self.sbx.chmod(0o755)
+        self.good = (
+            "env -u DOCKER_SANDBOXES_APP_NAME DOCKER_SANDBOXES_API='/Users/me/Library/"
+            f"Application Support/sandboxd.sock' '{self.sbx}' upload-pack 'app'"
+        )
+
+    def sign(self, value, remote="sandbox-app"):
+        git(self.repo, "config", f"remote.{remote}.uploadpack", value)
+        path = f"{self.sbx.parent}{os.pathsep}{os.environ['PATH']}"
+        result = subprocess.run(
+            ["bash", str(REPO_ROOT / "claude-docker" / "bin" / "git-sign.sh")],
+            cwd=self.repo,
+            env={**os.environ, "PATH": path},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        git(self.repo, "config", "--unset-all", f"remote.{remote}.uploadpack")
+        self.assertEqual(result.returncode, 1)
+        return result.stderr
+
+    def test_accepts_sbx_remote(self):
+        # Past the config check, it stops at the branch name.
+        self.assertIn("refusing to rewrite main", self.sign(self.good))
+
+    def test_refuses_anything_else(self):
+        bad = {
+            "other command": "touch /tmp/x",
+            "other program": self.good.replace(str(self.sbx), "/tmp/sbx"),
+            "other sandbox": self.good.replace("'app'", "'other'"),
+            "extra command": self.good + "; touch /tmp/x",
+            "extra line": self.good + "\ntouch /tmp/x",
+            "quote in socket": self.good.replace("Library", "'; touch /tmp/x; '"),
+        }
+        for label, value in bad.items():
+            self.assertIn("sets keys that could run code", self.sign(value), label)
+        self.assertIn("sets keys that could run code", self.sign(self.good, "origin"))
 
 
 class SecretTests(unittest.TestCase):
@@ -218,13 +401,18 @@ class TranscriptTests(unittest.TestCase):
             ensure_sandbox=mock.DEFAULT,
             set_secrets=mock.DEFAULT,
             sync_config=mock.DEFAULT,
-            sync_git_identity=mock.DEFAULT,
+            sync_git_config=mock.DEFAULT,
+            ai_signing_key=mock.DEFAULT,
+            limit_ssh_agent=mock.DEFAULT,
+            signing_key=mock.DEFAULT,
+            remind_of_work=mock.DEFAULT,
             share_monthly_cost=mock.DEFAULT,
             sbx=mock.Mock(return_value=completed(3)),
             sync_transcripts=mock.Mock(side_effect=tarfile.ReadError("empty file")),
         ), mock.patch("sys.stderr", new_callable=io.StringIO) as stderr:
-            self.assertEqual(wrapper.run([str(self.sandbox), "--", "--continue"]), 3)
+            self.assertEqual(wrapper.run(["--direct", str(self.sandbox), "--", "--continue"]), 3)
             args = wrapper.sbx.call_args.args
+            wrapper.remind_of_work.assert_not_called()
         self.assertIn("transcripts not copied", stderr.getvalue())
         # On the command line, where project settings can't override it.
         start = args.index("claude")

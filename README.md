@@ -246,19 +246,43 @@ image is built with your docker engine.
 ```bash
 claude-sbx                      # sandbox for this repo, created on first use
 claude-sbx ~/repo ~/docs:ro     # extra directories, fixed at creation
+claude-sbx --direct             # edit the host checkout itself, no clone
 claude-sbx -- --continue        # arguments for claude
 claude-sbx -- --permission-mode auto  # auto mode instead of no prompts
 claude-sbx --build              # rebuild the image; then `sbx rm` old sandboxes
-claude-sbx --sync               # copy transcripts to the host, e.g. before `sbx rm`
+claude-sbx --sync               # copy transcripts, list unpushed work, e.g. before `sbx rm`
 ```
 
 The sandbox is named after the repository, without a `lsimons-` or `labs-`
-prefix. The repository is mounted read-write (sbx "direct mode"). Every
-start copies `CLAUDE.md`, `agents/`, `commands/`, `skills/`, `themes/`, the
+prefix. Claude works on a private clone inside the sandbox, at the
+repository's own path (sbx "clone mode"). The clone starts at the branch the
+host has checked out, without uncommitted or ignored files. The host checkout
+is mounted read-only at `/run/sandbox/source`: the sandbox can't change it or
+its `.git`, but can read all of it, ignored files included.
+
+Work comes back through Git. Claude pushes to GitHub as usual, or you run
+`git fetch sandbox-<sandbox>` while the sandbox runs. When Claude exits, the
+wrapper lists unpushed commits with that command, and counts uncommitted
+files. `sbx rm` deletes both.
+
+`--direct` mounts the directory read-write instead, for working on the same
+files together and for directories that aren't a Git repository's main
+checkout. The sandbox can then also write `.git/hooks` and anything else you
+later run on the host. The mode is fixed when the sandbox is created; pass
+`--direct` on every later start of such a sandbox too.
+
+Every start copies `CLAUDE.md`, `agents/`, `commands/`, `skills/`, `themes/`, the
 status line, your git name and email, and claude-docker's variant of
-`claude/settings.json.base` into the sandbox. Commits are unsigned; `git
-sign` on the host re-signs them. Only local sandboxes are used, never sbx's
+`claude/settings.json.base` into the sandbox. Only local sandboxes are used, never sbx's
 cloud mode.
+
+Commits are signed with the machine's AI signing key (`ssh.aiKey`), as in
+host sessions. sbx forwards the SSH agent in `SSH_AUTH_SOCK`, so the key stays
+on the host; load it there with `ssh-add`. Without it, commits are unsigned and
+the wrapper warns. An agent that offers any other key is not forwarded, and the
+wrapper refuses to start if the sandbox reaches one anyway, for example through
+sbx's `ssh.agentSocketPath` setting. `git sign` still re-signs a branch with
+your own key.
 
 Claude runs without permission prompts and without its own Bash sandbox,
 also where a repository's `.claude/settings.local.json` turns that on: the

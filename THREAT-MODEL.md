@@ -80,6 +80,7 @@ Deployment facts:
 ## Not wanted
 - N1 A sandboxed coding agent can read the private AI signing key (`sandbox.filesystem.allowRead`).
   Reason: accepted risk; key is a dedicated bot signing identity, needed for signed commits in the sandbox.
+  A `claude-sbx` sandbox can have the same key sign anything through the forwarded SSH agent, but not read it.
   Source: `docs/AGENT_SANDBOX_TRUST_MODEL.md` section 1.
 - N2 A sandboxed coding agent can reach every local Unix-domain socket (Claude
   `sandbox.network.allowAllUnixSockets`, Codex `dangerously_allow_all_unix_sockets`).
@@ -98,8 +99,10 @@ Deployment facts:
   give a later host session hooks, env, MCP approvals or instructions. Reason: accepted risk; `--setting-sources
   user` also dropped project skills, and a better design is tracked in issue #30. Source: owner decision,
   2026-12-17.
-- N6 `claude-sbx` does not yet match claude-docker's host protections: the repository is mounted read-write
-  including `.git` (a sandbox can write `.git/hooks`, tested with sbx v0.57.0), config copied into the sandbox follows symlinks
+- N6 `claude-sbx` does not yet match claude-docker's host protections: the sandbox can read the whole host
+  checkout, ignored files included; with `--direct` (not the default, which works on a clone and mounts the
+  checkout read-only) the repository is mounted read-write including `.git` (a sandbox can write `.git/hooks`,
+  tested with sbx v0.57.0); config copied into the sandbox follows symlinks
   without limit (a sandbox that can write a symlink's target directory can have a host file copied in at
   the next start), and the GitHub token sbx's proxy injects is not limited to safe API calls.
   Claude also skips permission prompts and its own Bash sandbox there, so only the sbx sandbox and the
@@ -212,10 +215,14 @@ Deployment facts:
     --force-if-includes`. Enforced: `claude-docker/bin/git-sign.sh`.
   - I26 Host tooling does not run repository-local configuration that a container session wrote: `git sign`
     runs git with hooks and `core.fsmonitor` off and no pager, and refuses repo-local keys that run a program,
-    choose the signing key or redirect the push; interactive shells on a claude-docker machine export
+    choose the signing key or redirect the push, except the exact `uploadpack` command sbx writes for a
+    `sandbox-<name>` remote; interactive shells on a claude-docker machine export
     `core.fsmonitor=false` as command-scope config for the prompt's `git status`. Host Claude Code is not
     covered: see N5. Enforced: `claude-docker/bin/git-sign.sh` `hostgit`, `check_local_config`,
     `check_origin_url`; `claude-docker/rc.sh`.
+  - I28 `claude-sbx` forwards no SSH agent that offers keys besides the AI signing key, and does not start
+    Claude in a sandbox that reaches one. Keys added to that agent later are not checked until the next start.
+    Enforced: `claude-sbx/bin/claude-sbx.py` `limit_ssh_agent`, `signing_key`.
   - I18 The volume-sync helper runs with no network, as the invoking uid, with the source volume read-only.
     Enforced: `claude-docker/bin/claude-docker-sync.sh` (`--network none`, `--user`, `:ro`).
   - I27 The volume-sync helper copies only `-workspaces-*` project directories and skips `memory/` in any

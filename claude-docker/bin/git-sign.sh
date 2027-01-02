@@ -33,11 +33,38 @@ hostgit() {
 # against `git config --list` output, which lowercases section and key names.
 UNSAFE_LOCAL_KEYS='^(core\.(fsmonitor|hookspath|sshcommand|pager|editor|askpass|gitproxy|alternaterefscommand|worktree)|sequence\.editor|pager\.|alias\.|gpg\.|user\.signingkey|commit\.gpgsign|include\.|includeif\.|url\.|remote\.[^=]*\.(pushurl|push|receivepack|uploadpack|proxy|vcs)|credential\.|http\.|protocol\.|filter\.|merge\.[^=]*\.driver|diff\.[^=]*\.(command|textconv)|ssh\.)'
 
+# sbx gives a claude-sbx clone a remote "sandbox-<name>" whose uploadpack runs
+# sbx. Accept exactly that command, for that sandbox and the sbx on PATH. The
+# value is read on its own: in `git config --list` output, one with a newline
+# in it would show only its innocent first line.
+is_sbx_uploadpack() {
+  local name="$1" value sbx prefix suffix socket
+  [[ "$name" =~ ^[A-Za-z0-9-]+$ ]] || return 1
+  sbx=$(command -v sbx) || return 1
+  value=$(hostgit config --get-all "remote.sandbox-$name.uploadpack") || return 1
+  prefix="env -u DOCKER_SANDBOXES_APP_NAME DOCKER_SANDBOXES_API='"
+  suffix="' '$sbx' upload-pack '$name'"
+  [[ "$value" == "$prefix"*"$suffix" ]] || return 1
+  socket="${value#"$prefix"}"
+  socket="${socket%"$suffix"}"
+  [[ "$socket" == /* && "$socket" != *"'"* ]]
+}
+
 check_local_config() {
-  local unsafe
-  unsafe=$(hostgit config --list --show-scope \
+  local found line name unsafe=""
+  found=$(hostgit config --list --show-scope \
     | awk -F '\t' '$1 == "local" || $1 == "worktree" { print $2 }' \
     | grep -iE "$UNSAFE_LOCAL_KEYS" || true)
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    if [[ "$line" == remote.sandbox-*.uploadpack=* ]]; then
+      name="${line#remote.sandbox-}"
+      if is_sbx_uploadpack "${name%%.uploadpack=*}"; then
+        continue
+      fi
+    fi
+    unsafe+="${unsafe:+$'\n'}$line"
+  done <<<"$found"
   if [ -n "$unsafe" ]; then
     echo "git sign: refusing: repository config sets keys that could run code or redirect the push:" >&2
     printf '  %s\n' "$unsafe" >&2
