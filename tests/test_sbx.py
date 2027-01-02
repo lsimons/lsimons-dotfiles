@@ -513,19 +513,29 @@ class InstallerTests(unittest.TestCase):
         for config, expected in (({}, 0), ({"claude": {"sbx": True}}, 1), ({"opencode": {"sbx": True}}, 1)):
             with mock.patch.object(topic, "parse_dry_run"), mock.patch.object(
                 topic, "get_machine_config", return_value=(config, "host")
-            ), mock.patch.object(topic, "disable_telemetry"), mock.patch.object(
+            ), mock.patch.object(topic, "configure_sbx"), mock.patch.object(
                 topic, "install_sbx", return_value=True
             ) as install:
                 self.assertEqual(topic.main(), 0)
             self.assertEqual(install.call_count, expected)
 
-    def test_turns_telemetry_off_once_and_never_restarts_the_daemon(self):
-        get = ["sbx", "settings", "get", "telemetry.disabled"]
-        off = ["sbx", "settings", "set", "telemetry.disabled", "true"]
-        on, done = completed(stdout="false\n"), completed(stdout="true\n")
-        disable = topic.disable_telemetry
-        self.assertEqual(self.run_with(topic, disable, on, completed()), [get, off])
-        self.assertEqual(self.run_with(topic, disable, done), [get])
+    def test_changes_only_settings_that_differ_and_never_restarts_the_daemon(self):
+        telemetry, disk = ("telemetry.disabled", "true"), ("sandbox.disk.dockerVolume", "20g")
+
+        def get(setting):
+            return ["sbx", "settings", "get", setting[0]]
+
+        def change(setting):
+            return ["sbx", "settings", "set", *setting]
+
+        configure = topic.configure_sbx
+        old = completed(stdout="false\n"), completed(), completed(stdout="10g\n"), completed()
+        self.assertEqual(
+            self.run_with(topic, configure, *old),
+            [get(telemetry), change(telemetry), get(disk), change(disk)],
+        )
+        done = completed(stdout="true\n"), completed(stdout="20g\n")
+        self.assertEqual(self.run_with(topic, configure, *done), [get(telemetry), get(disk)])
 
     def test_schema_accepts_only_a_boolean(self):
         for agent in ("claude", "opencode"):
