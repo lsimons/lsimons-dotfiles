@@ -193,9 +193,52 @@ class UnpushedWorkTests(unittest.TestCase):
         output = self.remind()
         self.assertIn("  feat/y (1)\n", output)
         self.assertNotIn("main", output)
-        self.assertIn(f"git -C {self.host} fetch sandbox-x", output)
         git(self.host, "fetch", "-q", str(self.clone), "feat/y")
         self.assertEqual(self.remind(), "")
+
+    def commands(self):
+        return [line.strip() for line in self.remind().splitlines() if "git fetch" in line]
+
+    def commit(self, branch, *switch):
+        git(self.clone, "checkout", "-q", *switch, branch)
+        git(self.clone, "commit", "-q", "--allow-empty", "-m", branch)
+
+    def test_the_command_fits_the_hosts_branch_and_works(self):
+        git(self.host, "remote", "add", "sandbox-x", str(self.clone))
+        git(self.host, "checkout", "-q", "-b", "feat/y")
+        cd = f"cd {self.host} && "
+        self.commit("feat/y", "-b")
+        merge = "git merge --ff-only sandbox-x/feat/y && git sign"
+        self.assertEqual(self.commands(), [f"{cd}git fetch sandbox-x && {merge}"])
+        with mock.patch.object(wrapper.Path, "cwd", return_value=self.host):
+            self.assertEqual(self.commands(), [f"git fetch sandbox-x && {merge}"])
+        git(self.host, "checkout", "-q", "main")
+        switch = f"{cd}git fetch sandbox-x && git switch feat/y && {merge}"
+        self.assertEqual(self.commands(), [switch])
+        self.run_without_sign(switch)
+        self.assertEqual(self.commands(), [])
+        # On feat/y now. Two branches: each command says where it belongs.
+        self.commit("feat/y")
+        self.commit("new", "-b")
+        create = f"{cd}git fetch sandbox-x && git switch --no-track -c new sandbox-x/new && git sign"
+        self.assertEqual(self.commands(), [switch, create])
+        self.run_without_sign(create)
+        self.assertEqual(git(self.host, "rev-parse", "new"), git(self.clone, "rev-parse", "new"))
+
+    def run_without_sign(self, command):
+        command = command.removesuffix(" && git sign")
+        subprocess.run(["sh", "-c", command], capture_output=True, check=True)
+
+    def test_main_is_not_signed(self):
+        self.commit("main")
+        (command,) = self.commands()
+        self.assertTrue(command.endswith("git merge --ff-only sandbox-x/main"), command)
+
+    def test_no_command_for_a_branch_name_the_shell_would_run(self):
+        self.commit("x;touch${IFS}y", "-b")
+        self.assertEqual(self.commands(), [])
+        self.assertIn("by hand", self.remind())
+        self.assertIsNone(wrapper.fetch_command("x", self.host, "--upload-pack=y", False))
 
     def test_mentions_uncommitted_files(self):
         (self.clone / "new").write_text("x")

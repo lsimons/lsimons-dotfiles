@@ -68,6 +68,8 @@ COST_INTERVAL = 300
 # What a transcript path may hold. ASCII only, so that no name can become
 # another one on a filesystem that ignores case or normalises Unicode.
 TRANSCRIPT_PART = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*")
+# Branch names that are safe to print in a command to paste.
+BRANCH_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._/-]*")
 
 
 class Error(Exception):
@@ -363,6 +365,15 @@ def sync_git_config(name, key):
     in_sandbox(name, script, user="root", stdin=text)
 
 
+def host_git(root, *args):
+    return subprocess.run(
+        ["git", "-C", str(root), "-c", "core.fsmonitor=false", *args],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
 def sandbox_only_work(name, root):
     """What the sandbox's clone holds that the host repository and its remotes lack.
 
@@ -381,18 +392,37 @@ def sandbox_only_work(name, root):
         # The sandbox wrote this, so check what goes into a host command.
         if int(count) == 0 or not re.fullmatch(r"[0-9a-f]{40,64}", tip):
             continue
-        fetched = subprocess.run(
-            ["git", "-C", str(root), "-c", "core.fsmonitor=false", "cat-file", "-e", tip],
-            capture_output=True,
-            check=False,
-        )
-        if fetched.returncode != 0:
-            branches[re.sub(r"[^!-~]", "?", branch)] = int(count)
+        if host_git(root, "cat-file", "-e", tip).returncode != 0:
+            branches[branch] = int(count)
     return int(uncommitted), branches
 
 
+def fetch_command(name, root, branch, switch):
+    """The command that brings a sandbox branch to the host, signs and pushes it.
+
+    With switch, it also works when another branch is checked out. None for a
+    branch name that isn't plain: the sandbox chose it, and the owner pastes this.
+    """
+    if not BRANCH_NAME.fullmatch(branch):
+        return None
+    remote = f"sandbox-{name}"
+    steps = [f"git fetch {remote}"]
+    if not Path.cwd().is_relative_to(root):
+        steps.insert(0, f"cd {shlex.quote(str(root))}")
+    if host_git(root, "show-ref", "--verify", f"refs/heads/{branch}").returncode != 0:
+        # No upstream yet; git sign's push sets it to origin.
+        steps.append(f"git switch --no-track -c {branch} {remote}/{branch}")
+    else:
+        if switch or host_git(root, "symbolic-ref", "--short", "HEAD").stdout.strip() != branch:
+            steps.append(f"git switch {branch}")
+        steps.append(f"git merge --ff-only {remote}/{branch}")
+    if branch not in ("main", "master"):  # git sign refuses to rewrite these
+        steps.append("git sign")
+    return " && ".join(steps)
+
+
 def remind_of_work(name, root):
-    """Say which work would be lost with the sandbox, and how to fetch it."""
+    """Say which work would be lost with the sandbox, and how to bring it over."""
     try:
         uncommitted, branches = sandbox_only_work(name, root)
     except (OSError, ValueError, subprocess.CalledProcessError) as e:
@@ -401,12 +431,14 @@ def remind_of_work(name, root):
     if branches:
         print(f"claude-sbx: unpushed commits in sandbox '{name}':")
         for branch, count in branches.items():
-            print(f"  {branch} ({count})")
-        # sbx serves the remote only while the sandbox runs.
-        print(
-            f"Fetch them with:\n  sbx exec {name} true && "
-            f"git -C {shlex.quote(str(root))} fetch sandbox-{name}"
-        )
+            print(f"  {re.sub(r'[^!-~]', '?', branch)} ({count})")
+        commands = [fetch_command(name, root, b, len(branches) > 1) for b in branches]
+        if any(commands):
+            print("Fetch, merge, sign and push with:")
+            for command in filter(None, commands):
+                print(f"  {command}")
+        if None in commands:
+            print("Not shown for branches with unusual names; fetch and check those by hand.")
     if uncommitted:
         print(
             f"claude-sbx: {uncommitted} uncommitted file(s) in sandbox '{name}'; "

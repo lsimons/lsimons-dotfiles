@@ -262,8 +262,8 @@ its `.git`, but can read all of it, ignored files included.
 
 Work comes back through Git. Claude pushes to GitHub as usual, or you run
 `git fetch sandbox-<sandbox>` while the sandbox runs. When Claude exits, the
-wrapper lists unpushed commits with that command, and counts uncommitted
-files. `sbx rm` deletes both.
+wrapper lists unpushed commits with a command that fetches, merges, signs
+(`git sign`) and pushes them, and counts uncommitted files. `sbx rm` deletes both.
 
 A new clone has none of the project's own tools or dependencies yet, so run its
 setup (such as `mise install`) once inside the sandbox.
