@@ -265,6 +265,9 @@ Work comes back through Git. Claude pushes to GitHub as usual, or you run
 wrapper lists unpushed commits with that command, and counts uncommitted
 files. `sbx rm` deletes both.
 
+A new clone has none of the project's own tools or dependencies yet, so run its
+setup (such as `mise install`) once inside the sandbox.
+
 `--direct` mounts the directory read-write instead, for working on the same
 files together and for directories that aren't a Git repository's main
 checkout. The sandbox can then also write `.git/hooks` and anything else you
