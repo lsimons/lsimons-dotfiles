@@ -3,11 +3,13 @@
 
     claude-sbx [--yolo] [DIR [EXTRA_DIR[:ro] ...]] [-- claude args]
     claude-sbx --build
+    claude-sbx --sync [DIR]
 
 The sandbox is named after the repository (or directory) and created on
 first use from the claude-sbx:local template; later runs reuse it. The repo
 is mounted read-write at its host path ("direct mode"). Each start copies
 your Claude config and git identity into the sandbox, as claude-docker does.
+When Claude exits, its transcripts are copied to the host; --sync does only that.
 
 Local sandboxes only: nothing here ever passes sbx's --cloud.
 
@@ -41,6 +43,9 @@ SANDBOX_CLAUDE_DIR = "/home/agent/.claude"
 STRIP_PREFIXES = ("lsimons-", "labs-")
 # Copied from ~/.claude on every start, replacing what the sandbox has.
 CONFIG_ITEMS = ("agents", "commands", "skills", "themes", "statusline-command.sh")
+# What a transcript path may hold. ASCII only, so that no name can become
+# another one on a filesystem that ignores case or normalises Unicode.
+TRANSCRIPT_PART = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*")
 
 
 class Error(Exception):
@@ -85,10 +90,21 @@ def in_sandbox(name, script, *, user=None, stdin=None, check=True):
     return sbx(*args, name, "sh", "-c", script, input=stdin, capture_output=True, check=check)
 
 
+def sandbox_exists(name):
+    return name in sbx("ls", "-q", capture_output=True, text=True).stdout.split()
+
+
+def check_ours(name):
+    if in_sandbox(name, f"test -d {MARKER}", check=False).returncode != 0:
+        raise Error(
+            f"sandbox '{name}' exists but claude-sbx did not create it; "
+            f"remove it (this deletes its sessions) with: sbx rm {name}"
+        )
+
+
 def ensure_sandbox(name, workspaces):
     """Create the sandbox, or check that the existing one is ours and fits."""
-    names = sbx("ls", "-q", capture_output=True, text=True).stdout.split()
-    if name not in names:
+    if not sandbox_exists(name):
         sbx(
             "create", "claude",
             "--name", name,
@@ -99,11 +115,7 @@ def ensure_sandbox(name, workspaces):
             *workspaces,
         )  # fmt: skip
         return
-    if in_sandbox(name, f"test -d {MARKER}", check=False).returncode != 0:
-        raise Error(
-            f"sandbox '{name}' exists but claude-sbx did not create it; "
-            f"remove it (this deletes its sessions) with: sbx rm {name}"
-        )
+    check_ours(name)
     for workspace in workspaces:
         path = workspace.removesuffix(":ro")
         if sbx("exec", name, "test", "-d", path, check=False).returncode != 0:
@@ -228,6 +240,66 @@ def sync_git_identity(name):
             sbx("exec", "-u", "root", name, "git", "config", "--system", key, value)
 
 
+def transcript_target(name, member):
+    """Where a tar member goes below the host's projects/, or None to skip it.
+
+    The sandbox wrote the archive, so nothing in it is trusted. Its project
+    directories are named after host paths, like the host's own; the prefix
+    keeps them out of the projects that host sessions resume. Auto-memory is
+    skipped, as host sessions would load it.
+    """
+    parts = member.name.split("/")
+    if not member.isreg() or len(parts) < 3 or parts[0] != "projects":
+        return None
+    if not all(TRANSCRIPT_PART.fullmatch(part) for part in parts):
+        return None
+    if any(part.lower() == "memory" for part in parts):
+        return None
+    return Path(f"-sandboxes-{name}-{parts[1]}", *parts[2:])
+
+
+def sync_transcripts(name, claude_dir):
+    """Copy the sandbox's session transcripts to the host.
+
+    One-way and additive, like claude-docker-sync: nothing is deleted on
+    either side, and a host file is only replaced by a newer version.
+    """
+    projects = claude_dir / "projects"
+    script = f"cd {SANDBOX_CLAUDE_DIR} && mkdir -p projects && tar -cf - projects"
+    copied = 0
+    command = ["sbx", "exec", name, "sh", "-c", script]
+    with subprocess.Popen(command, stdout=subprocess.PIPE) as proc:
+        with tarfile.open(fileobj=proc.stdout, mode="r|") as tar:
+            for member in tar:
+                relative = transcript_target(name, member)
+                if relative is None:
+                    continue
+                target = projects / relative
+                if target.exists():
+                    have = target.stat()
+                    newer = int(member.mtime) > int(have.st_mtime)
+                    # Same second, but the session wrote more since.
+                    grown = int(member.mtime) == int(have.st_mtime) and member.size > have.st_size
+                    if not (newer or grown):
+                        continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as out:
+                    try:
+                        shutil.copyfileobj(tar.extractfile(member), out)
+                        out.close()
+                        os.utime(out.name, (member.mtime, member.mtime))
+                        os.replace(out.name, target)
+                    except BaseException:
+                        os.unlink(out.name)
+                        raise
+                copied += 1
+        proc.stdout.read()  # the padding after the last member
+    # 1 is GNU tar's "file changed as we read it": another session is running.
+    if proc.returncode not in (0, 1):
+        raise Error(f"reading the transcripts of sandbox '{name}' failed")
+    return copied
+
+
 def build():
     """Build the template with the host's docker and load it into sbx."""
     command = ["docker", "build", "-t", TEMPLATE, "-f", str(IMAGE_DIR / "Dockerfile")]
@@ -253,6 +325,7 @@ def parse_args(argv):
     parser.add_argument("dirs", nargs="*", help="workspace (default: .), then extra ones")
     parser.add_argument("--yolo", action="store_true", help="skip all permission prompts")
     parser.add_argument("--build", action="store_true", help="(re)build the template and exit")
+    parser.add_argument("--sync", action="store_true", help="only copy transcripts to the host")
     args = parser.parse_args(argv)
     if args.yolo:
         claude_args.insert(0, "--dangerously-skip-permissions")
@@ -280,15 +353,27 @@ def run(argv):
         workspaces.append(str(Path(path).resolve()) + item[len(path) :])
 
     name = sandbox_name(root)
+    claude_dir = Path(os.environ.get("CLAUDE_CONFIG_DIR") or HOME / ".claude")
+    if args.sync:
+        if not sandbox_exists(name):
+            raise Error(f"no sandbox named '{name}'")
+        check_ours(name)
+        print(f"claude-sbx: copied {sync_transcripts(name, claude_dir)} transcript file(s)")
+        return 0
     ensure_sandbox(name, workspaces)
     set_secrets(name)
-    sync_config(name, Path(os.environ.get("CLAUDE_CONFIG_DIR") or HOME / ".claude"))
+    sync_config(name, claude_dir)
     sync_git_identity(name)
 
     tty = ["-t"] if sys.stdin.isatty() and sys.stdout.isatty() else []
     env = [a for key in ("TERM", "COLORTERM") if key in os.environ for a in ("-e", key)]
     command = ["exec", "-i", *tty, *env, "-w", str(directory), name, "claude", *claude_args]
-    return sbx(*command, check=False).returncode
+    returncode = sbx(*command, check=False).returncode
+    try:
+        sync_transcripts(name, claude_dir)
+    except (Error, OSError, tarfile.TarError) as e:
+        print(f"claude-sbx: warning: transcripts not copied to the host: {e}", file=sys.stderr)
+    return returncode
 
 
 def main():
@@ -296,6 +381,8 @@ def main():
         return run(sys.argv[1:])
     except Error as e:
         print(f"claude-sbx: {e}", file=sys.stderr)
+    except tarfile.TarError as e:
+        print(f"claude-sbx: unreadable transcript archive: {e}", file=sys.stderr)
     except FileNotFoundError as e:
         print(f"claude-sbx: command not found: {e.filename}", file=sys.stderr)
     except subprocess.CalledProcessError as e:

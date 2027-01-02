@@ -249,6 +249,7 @@ claude-sbx ~/repo ~/docs:ro     # extra directories, fixed at creation
 claude-sbx -- --continue        # arguments for claude
 claude-sbx --yolo               # no permission prompts
 claude-sbx --build              # rebuild the image; then `sbx rm` old sandboxes
+claude-sbx --sync               # copy transcripts to the host, e.g. before `sbx rm`
 ```
 
 The sandbox is named after the repository, without a `lsimons-` or `labs-`
@@ -259,8 +260,14 @@ status line, your git name and email, and claude-docker's variant of
 sign` on the host re-signs them. Only local sandboxes are used, never sbx's
 cloud mode.
 
-Not there yet compared with claude-docker: transcript sync to the host
-(`sbx rm` deletes a sandbox's sessions), `glab` and cloud logins, and the
+When Claude exits, the sandbox's session transcripts are copied to
+`~/.claude/projects/-sandboxes-<sandbox>-<project>/`, one way and without
+deleting anything. They stay apart from the host's own projects, so host
+sessions don't resume them, and the sandbox's `memory/` is not copied. If the
+terminal was closed first, the next exit or `--sync` catches up. `sbx rm`
+deletes the sandbox's own copy.
+
+Not there yet compared with claude-docker: `glab` and cloud logins, and the
 filtering of GitHub API calls.
 
 Tokens come from 1Password. Name `op://` references in the machine's profile

@@ -2,11 +2,13 @@
 
 The costly mistakes are reusing a sandbox that belongs to another directory,
 dropping sbx's own settings (its auth helper and hooks), copying nothing
-because the host config is symlinked, and ever reaching Docker's cloud.
+because the host config is symlinked, sandbox-written files reaching the
+host's own Claude projects, and ever reaching Docker's cloud.
 """
 
 import importlib.util
 import io
+import os
 import subprocess
 import sys
 import tarfile
@@ -141,6 +143,80 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(merged["apiKeyHelper"], "echo proxy-managed")
         self.assertEqual(merged["permissions"], {"defaultMode": "auto"})
         self.assertEqual(merged["hooks"], {"Stop": ["sbx"], "SessionStart": ["sbx", "ours"]})
+
+
+class TranscriptTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.sandbox, self.host = Path(tmp.name) / "sandbox", Path(tmp.name) / "host"
+        self.sandbox.mkdir()
+        # An sbx that runs the command here, so the real tar pipeline is tested.
+        stub = Path(tmp.name) / "bin" / "sbx"
+        stub.parent.mkdir()
+        stub.write_text('#!/bin/sh\nwhile [ "$1" != sh ]; do shift; done\nexec "$@"\n')
+        stub.chmod(0o755)
+        path = f"{stub.parent}{os.pathsep}{os.environ['PATH']}"
+        for patch in (
+            mock.patch.dict(os.environ, {"PATH": path}),
+            mock.patch.object(wrapper, "SANDBOX_CLAUDE_DIR", str(self.sandbox)),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def write(self, name, text="x", mtime=1000):
+        path = self.sandbox / "projects" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        os.utime(path, (mtime, mtime))
+
+    def sync(self):
+        return wrapper.sync_transcripts("app", self.host)
+
+    def test_copies_transcripts_apart_from_host_projects(self):
+        self.write("-src-app/s.jsonl")
+        self.write("-src-app/s/tool-results/t.txt")
+        self.write("-src-app/memory/MEMORY.md")
+        self.write("-src-app/Memory2/../MEMORY/x.md")
+        self.write("-src-app/mem\u00f6ry/x.md")
+        (self.sandbox / "projects" / "-src-app" / "link.jsonl").symlink_to("/etc/passwd")
+        self.assertEqual(self.sync(), 2)
+        found = sorted(
+            str(p.relative_to(self.host / "projects")) for p in self.host.rglob("*") if p.is_file()
+        )
+        prefix = "-sandboxes-app--src-app"
+        self.assertEqual(found, [f"{prefix}/s.jsonl", f"{prefix}/s/tool-results/t.txt"])
+
+    def test_replaces_only_with_a_newer_version_and_never_deletes(self):
+        target = self.host / "projects" / "-sandboxes-app--src-app" / "s.jsonl"
+        self.write("-src-app/s.jsonl", "one")
+        self.assertEqual(self.sync(), 1)
+        self.assertEqual(self.sync(), 0)
+        self.write("-src-app/s.jsonl", "older!", mtime=900)
+        self.assertEqual(self.sync(), 0)
+        self.write("-src-app/s.jsonl", "one two")
+        self.assertEqual(self.sync(), 1)
+        self.assertEqual(target.read_text(), "one two")
+        (self.sandbox / "projects" / "-src-app" / "s.jsonl").unlink()
+        self.assertEqual(self.sync(), 0)
+        self.assertTrue(target.exists())
+
+    def test_rejects_paths_that_leave_the_directory(self):
+        for name in ("projects/../../x", "/projects/a/b", "projects/a/../b", "x/a/b"):
+            self.assertIsNone(wrapper.transcript_target("app", tarfile.TarInfo(name)), name)
+
+    def test_failed_copy_keeps_claudes_exit_code(self):
+        with mock.patch.multiple(
+            wrapper,
+            ensure_sandbox=mock.DEFAULT,
+            set_secrets=mock.DEFAULT,
+            sync_config=mock.DEFAULT,
+            sync_git_identity=mock.DEFAULT,
+            sbx=mock.Mock(return_value=completed(3)),
+            sync_transcripts=mock.Mock(side_effect=tarfile.ReadError("empty file")),
+        ), mock.patch("sys.stderr", new_callable=io.StringIO) as stderr:
+            self.assertEqual(wrapper.run([str(self.sandbox)]), 3)
+        self.assertIn("transcripts not copied", stderr.getvalue())
 
 
 class ArgsTests(unittest.TestCase):
