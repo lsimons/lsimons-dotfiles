@@ -1,0 +1,8 @@
+# System-wide tools in the claude-sbx image, matching claude-docker's pins.
+[tools]
+"aws-cli" = "2.44.8"
+"glab" = "1.141.0"
+"npm:@fission-ai/openspec" = "2.4.2"
+"pnpm" = "12.31.0"
+"task" = "3.53.1"
+"terraform" = "1.14.3"

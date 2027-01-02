@@ -98,6 +98,11 @@ Deployment facts:
   give a later host session hooks, env, MCP approvals or instructions. Reason: accepted risk; `--setting-sources
   user` also dropped project skills, and a better design is tracked in issue #30. Source: owner decision,
   2026-12-17.
+- N6 `claude-sbx` does not yet match claude-docker's host protections: the repository is mounted read-write
+  including `.git` (whatever sbx itself masks is untested), config copied into the sandbox follows symlinks
+  without limit (a sandbox that can write a symlink's target directory can have a host file copied in at
+  the next start), and the GitHub token sbx's proxy injects is not limited to safe API calls. Reason:
+  accepted for now, feature parity first. Source: owner decision, 2027-01-02.
 
 ## Validation
 - V1 A finding names the principal (P1-P4), the input it controls, and the path from that input to the sink

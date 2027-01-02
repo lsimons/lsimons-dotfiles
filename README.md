@@ -165,6 +165,7 @@ The installation script (`./script/install.py`) will:
 | `cairo/` | cairo graphics library + pycairo build deps (`pkg-config`, Python headers). Pycairo itself is used per run via `uv run --with pycairo`, not installed globally |
 | `claude/` | Claude Code CLI and configuration; `claude-litellm` to run it against the LiteLLM proxy (see [Claude Code through LiteLLM](#claude-code-through-litellm)); `ccusage` (mise npm tool) for the status line's monthly spend |
 | `claude-docker/` | [claude-docker](https://github.com/schubergphilis/claude-docker): checkout in `~/git/sbp/claude-docker`, a `claude-docker` wrapper on PATH, `~/.claude/settings.docker.json`, the `claude-code:local` image, and a personal `claude-code-lsimons:local` image on top of it with mise. **Opt-in per machine** via `claude.docker` |
+| `claude-sbx/` | `claude-sbx`: Claude Code in a local [Docker Sandbox](https://docs.docker.com/sandboxes/get-started/), with claude-docker's tools and your Claude config. **Opt-in per machine** via `claude.sbx`; see [claude-sbx](#claude-sbx) |
 | `colors/` | `pastel` color CLI + docs for theme/palette files across tools |
 | `codex/` | OpenAI Codex CLI: shared instructions and skills, sandboxed auto-review, LSD Warm Light/Dark themes, AI Git config, and a native footer with model/reasoning, directory, branch, remaining context and `ccusage` session/month cost estimates |
 | `copilot/` | GitHub Copilot CLI: agent instructions, skills, Copilot Fusion, autopilot and Assisted Permissions by default, no `Co-authored-by` trailer, the terminal's colours as theme, git-config-ai routing, sandbox paths preset (opt in with `/sandbox enable`; commits can't be signed inside it), Claude Code's deny and ask rules where Copilot can express them, a quieter screen (no tab bar or duplicated footer items), and a status line with context, session spend and `ccusage` monthly spend |
@@ -235,6 +236,50 @@ The settings file comes from the private overlay. It needs:
   Claude Code recognizes the model and its context window.
 
 `/status` shows the base URL and whether `Auto mode server` is enabled.
+
+### claude-sbx
+
+`claude.sbx` runs the `claude-sbx/` topic (macOS). Install the CLI first
+(`brew trust docker/tap && brew install docker/tap/sbx && sbx login`); the
+image is built with your docker engine.
+
+```bash
+claude-sbx                      # sandbox for this repo, created on first use
+claude-sbx ~/repo ~/docs:ro     # extra directories, fixed at creation
+claude-sbx -- --continue        # arguments for claude
+claude-sbx --yolo               # no permission prompts
+claude-sbx --build              # rebuild the image; then `sbx rm` old sandboxes
+```
+
+The sandbox is named after the repository, without a `lsimons-` or `labs-`
+prefix. The repository is mounted read-write (sbx "direct mode"). Every
+start copies `CLAUDE.md`, `agents/`, `commands/`, `skills/`, `themes/`, the
+status line, your git name and email, and claude-docker's variant of
+`claude/settings.json.base` into the sandbox. Commits are unsigned; `git
+sign` on the host re-signs them. Only local sandboxes are used, never sbx's
+cloud mode.
+
+Not there yet compared with claude-docker: transcript sync to the host
+(`sbx rm` deletes a sandbox's sessions), `glab` and cloud logins, and the
+filtering of GitHub API calls.
+
+Tokens come from 1Password. Name `op://` references in the machine's profile
+in the private overlay (a string, or `ref` plus `account`; `github` and
+`openai` are supported):
+
+```json
+{
+  "claude": {
+    "sbx": true,
+    "sbxSecrets": {
+      "github": { "ref": "op://Work/github-pat/token", "account": "work" }
+    }
+  }
+}
+```
+
+Each start registers them for that sandbox with `sbx secret set --command
+"op read ..."`, so sbx reads the value on the host when it needs it.
 
 ### Codex appearance and approvals
 
@@ -467,7 +512,8 @@ Every key is optional in `<hostname>.json`. `default.json` must set
 | `providers.litellm.op_account`, `.op_ref` | string | See [Provider credentials](#provider-credentials-providers) |
 | `remoteAccess.sshd`, `.rex` | boolean | See [Remote access](#remote-access-remoteaccess) |
 | `remoteAccess.allowFrom` | string (CIDR) | See [Remote access](#remote-access-remoteaccess) |
-| `claude.docker`, `.dockerByDefault`, `.removeDenyRules` | boolean | See [Claude Code](#claude-code-claude) |
+| `claude.docker`, `.dockerByDefault`, `.sbx`, `.removeDenyRules` | boolean | See [Claude Code](#claude-code-claude) |
+| `claude.sbxSecrets` | object | See [claude-sbx](#claude-sbx) |
 | `power.sleep` | boolean | See [Power](#power-power) |
 
 A complete example, with placeholder values:

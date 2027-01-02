@@ -16,6 +16,8 @@
     { "root": "btop/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "cairo/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "claude-docker/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
+    { "root": "claude-sbx/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
+    { "root": "claude-sbx/bin/claude-sbx.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "claude/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "codex/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },
     { "root": "colors/install.py", "pythonVersion": "3.11", "extraPaths": ["script"] },

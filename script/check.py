@@ -234,6 +234,24 @@ def _machine_error(errors, source, path, message):
     errors.append(f'{source}:{path}: {message}')
 
 
+def _check_sbx_secrets(errors, source, secrets):
+    """claude.sbxSecrets: service name to op:// reference, never a value."""
+    path = '$.claude.sbxSecrets'
+    if not isinstance(secrets, dict):
+        _machine_error(errors, source, path, 'must be an object')
+        return
+    for service, value in secrets.items():
+        ref = value.get('ref') if isinstance(value, dict) else value
+        extra = set(value) - {'ref', 'account'} if isinstance(value, dict) else set()
+        account = value.get('account', '') if isinstance(value, dict) else ''
+        if service not in ('github', 'openai'):
+            _machine_error(errors, source, f'{path}.{service}', 'unknown key')
+        elif extra or not isinstance(account, str):
+            _machine_error(errors, source, f'{path}.{service}', 'takes only ref and account')
+        elif not isinstance(ref, str) or not ref.startswith('op://'):
+            _machine_error(errors, source, f'{path}.{service}', 'must be an op:// reference')
+
+
 def validate_machine_data(data, source, *, require_git=False) -> list[str]:
     """Validate one machine override and return human-readable errors."""
     errors: list[str] = []
@@ -315,11 +333,13 @@ def validate_machine_data(data, source, *, require_git=False) -> list[str]:
                 )
 
     if 'claude' in data and object_at(
-        data['claude'], '$.claude', {'removeDenyRules', 'docker', 'dockerByDefault'}
+        data['claude'], '$.claude', {'removeDenyRules', 'docker', 'dockerByDefault', 'sbx', 'sbxSecrets'}
     ):
-        for key in ('removeDenyRules', 'docker', 'dockerByDefault'):
+        for key in ('removeDenyRules', 'docker', 'dockerByDefault', 'sbx'):
             if key in data['claude'] and type(data['claude'][key]) is not bool:
                 _machine_error(errors, source, f'$.claude.{key}', 'must be a boolean')
+        if 'sbxSecrets' in data['claude']:
+            _check_sbx_secrets(errors, source, data['claude']['sbxSecrets'])
         if data['claude'].get('dockerByDefault') is True and data['claude'].get('docker') is not True:
             _machine_error(
                 errors, source, '$.claude.dockerByDefault', 'requires $.claude.docker to be true'
