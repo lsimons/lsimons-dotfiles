@@ -14,6 +14,8 @@ the only Linux these dotfiles support. Two uses drive it:
 
 ## Windows side
 
+The Windows-native setup is complete on its own; WSL2 is an optional addition.
+
 Do the [`windows/`](../windows/README.md) phases first (as yourself, not the
 bot: see "Personal machine variant" there). Beyond those, the Linux side
 needs two things from Windows:

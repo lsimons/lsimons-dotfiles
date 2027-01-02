@@ -14,7 +14,7 @@ export XDG_STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
 # .sh files are shared between bash and zsh, loaded first in each phase;
 # .bash files are bash-specific, loaded second
 DOTFILES="$HOME/.dotfiles"
-# The private overlay (lsimons-dotfiles-private, see README.md) can add
+# The private overlay (see docs/MACHINE_CONFIG.md) can add
 # topic files of its own; script/install.py links it at DOTFILES_PRIVATE
 # when it is checked out. Its files load right after this repository's.
 DOTFILES_PRIVATE="$XDG_CONFIG_HOME/dotfiles/private"

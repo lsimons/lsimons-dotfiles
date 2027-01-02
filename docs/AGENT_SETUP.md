@@ -63,7 +63,7 @@ Co-authored-by: lsimons-bot <bot@leosimons.com>
 
 Configure for usability and to distinguish from your main environment:
 
-- Set hostname, and enroll it in the private overlay (see [Machine-Specific Configuration](../README.md#machine-specific-configuration))
+- Set hostname, and enroll it in the private overlay (see [Machine-Specific Configuration](MACHINE_CONFIG.md))
 - Disable animations (for performance)
 - Set dark mode
 - Set trackpad preferences
@@ -145,7 +145,8 @@ This is a good time to make a VM snapshot/copy. Before you do:
 
 On Linux the `ssh/` topic runs an `ssh-agent` systemd user unit for this
 key. Interactive shells load it through 1Password; over SSH, run
-`ssh-add ~/.ssh/<aiKey>` once per boot (see README troubleshooting).
+`ssh-add ~/.ssh/<aiKey>` once per boot (see
+[ssh](../ssh/README.md#ai-commits-fail-to-sign-over-ssh-on-linux)).
 
 ### 7. Configure Browser and Accounts
 

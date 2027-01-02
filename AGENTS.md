@@ -39,7 +39,7 @@ Topics live in their own directories (`sh/`, `zsh/`, `bash/`, `python/`, `git/`,
 Machine-specific config lives only in the private overlay,
 `../lsimons-dotfiles-private/machines/`, as JSON files; this repository
 has no `machines/` directory and `check.py` fails if one appears. Its
-structure is documented in README.md, "Machine-Specific Configuration".
+structure is documented in docs/MACHINE_CONFIG.md.
 Use `get_machine_config()` from `helpers.py` to load it. Tests and the
 install dry run use the neutral profiles in
 `tests/fixtures/private-overlay/machines/`.
@@ -48,8 +48,8 @@ install dry run use the neutral profiles in
 details (hostnames, internal hosts such as a company GitLab,
 work 1Password accounts and vaults, internal LLM endpoints) never go in
 it. They go in the private overlay, `../lsimons-dotfiles-private`, which
-mirrors this layout; see "Private overlay" in README.md for what it can
-hold. Use neutral placeholders (`work`, `example.internal`) in tests and
+mirrors this layout; see "Private overlay" in docs/MACHINE_CONFIG.md for
+what it can hold. Use neutral placeholders (`work`, `example.internal`) in tests and
 docs.
 
 **File naming:**
@@ -134,7 +134,9 @@ file's destination differs per platform.
 
 ## Adding a New Topic
 
-Use the file naming conventions above. Update README.md to document it.
+Use the file naming conventions above. List it in README.md's topic table with a
+one-line summary. Settings and details go in the topic's own `README.md`, linked
+from that table; anything about the whole repository goes in `docs/`.
 
 ## Commit Message Convention
 

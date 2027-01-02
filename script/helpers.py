@@ -549,7 +549,7 @@ def _no_package_for_platform(label, optional):
 # (THREAT-MODEL.md, W1 and P1): a git checkout to a commit SHA, a fetched
 # file to a SHA-256, a vendor signing key to its fingerprint. The pins carry
 # `# renovate:` comments so updates arrive as pull requests; see
-# renovate.json and README.md ("Pinned downloads").
+# renovate.json and docs/PINNED_DOWNLOADS.md.
 
 
 def sha256_hex(data):
@@ -936,7 +936,7 @@ def get_remote_access_config():
     """This machine's `remoteAccess` block, or {} when it has none.
 
     Hosting SSH or a Rex server is opt-in per machine; see
-    'Machine-Specific Configuration' in README.md for the keys.
+    docs/MACHINE_CONFIG.md for the keys.
     """
     config, _ = get_machine_config()
     return config.get("remoteAccess", {})
@@ -1545,7 +1545,7 @@ def get_machine_config():
         error(
             "Machine profiles live only in the private overlay. Clone it next "
             f"to this repository (or set {PRIVATE_ROOT_ENV}); see "
-            "'Machine-Specific Configuration' in README.md."
+            "docs/MACHINE_CONFIG.md."
         )
         sys.exit(1)
 
@@ -1562,7 +1562,7 @@ def get_machine_config():
         )
         error(
             f"Enroll this machine by creating {host_config_file} (see "
-            "'Machine-Specific Configuration' in README.md)."
+            "docs/MACHINE_CONFIG.md)."
         )
         sys.exit(1)
 
@@ -1610,7 +1610,7 @@ def get_provider_credential(provider):
             f"no {provider!r} provider credential configured for machine "
             f"{hostname!r}. Add providers.{provider}.op_account/op_ref to "
             f"{PRIVATE_ROOT / 'machines' / (hostname + '.json')} (see "
-            "'Machine-Specific Configuration' in README.md)."
+            "docs/MACHINE_CONFIG.md)."
         )
     op_account = entry.get("op_account")
     op_ref = entry.get("op_ref")

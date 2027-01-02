@@ -3,7 +3,7 @@
   "extends": ["local>lsimons/.github:renovate-config"],
   "customManagers": [
     {
-      "description": "Pinned downloads (README.md, 'Pinned downloads'): a `# renovate: datasource=... depName=... [packageName=...] currentValue=<branch or tag>` comment on the line above an assignment of a 40-hex commit SHA, in the installers, shell wrappers and PowerShell bootstrap scripts.",
+      "description": "Pinned downloads (docs/PINNED_DOWNLOADS.md): a `# renovate: datasource=... depName=... [packageName=...] currentValue=<branch or tag>` comment on the line above an assignment of a 40-hex commit SHA, in the installers, shell wrappers and PowerShell bootstrap scripts.",
       "customType": "regex",
       "managerFilePatterns": ["/\\.py$/", "/\\.sh$/", "/\\.ps1$/"],
       "matchStrings": ["#\\s*renovate:\\s*datasource=(?<datasource>[a-z-]+)\\s+depName=(?<depName>\\S+)(?:\\s+packageName=(?<packageName>\\S+))?\\s+currentValue=(?<currentValue>\\S+)[ \\t]*\\r?\\n[^\\n]*?=\\s*[\"'](?<currentDigest>[0-9a-f]{40})[\"']"]
