@@ -16,13 +16,14 @@ if [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/claude-docker/default-claude" ]; then
   }
 fi
 
-# With claude-docker or claude-sbx installed, any checkout may be a workspace
+# With claude-docker, claude-sbx or opencode-sbx installed, any checkout may be a workspace
 # a container or sandbox session has written, and a repository's core.fsmonitor runs a command on
 # every `git status`, which the bash-it and Oh My Zsh prompts run on each
 # prompt. Command-scope config (GIT_CONFIG_COUNT/KEY/VALUE) beats any
 # repository's, so append core.fsmonitor=false to it, once, for every git
 # this shell starts. It also turns off an fsmonitor you set on purpose.
-if command -v claude-docker >/dev/null 2>&1 || command -v claude-sbx >/dev/null 2>&1; then
+if command -v claude-docker >/dev/null 2>&1 || command -v claude-sbx >/dev/null 2>&1 ||
+  command -v opencode-sbx >/dev/null 2>&1; then
   _claude_docker_n=${GIT_CONFIG_COUNT:-0}
   case "$_claude_docker_n" in
     '' | *[!0-9]*)

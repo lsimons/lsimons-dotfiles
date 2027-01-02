@@ -1,4 +1,4 @@
-"""Tests for pinned downloads (README.md, "Pinned downloads").
+"""Tests for pinned downloads (docs/PINNED_DOWNLOADS.md).
 
 The costly mistakes are trusting a key or file that does not match its
 pin, a checkout that ends up somewhere other than the pinned commit, and

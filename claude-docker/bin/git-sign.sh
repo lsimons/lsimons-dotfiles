@@ -33,7 +33,7 @@ hostgit() {
 # against `git config --list` output, which lowercases section and key names.
 UNSAFE_LOCAL_KEYS='^(core\.(fsmonitor|hookspath|sshcommand|pager|editor|askpass|gitproxy|alternaterefscommand|worktree)|sequence\.editor|pager\.|alias\.|gpg\.|user\.signingkey|commit\.gpgsign|include\.|includeif\.|url\.|remote\.[^=]*\.(pushurl|push|receivepack|uploadpack|proxy|vcs)|credential\.|http\.|protocol\.|filter\.|merge\.[^=]*\.driver|diff\.[^=]*\.(command|textconv)|ssh\.)'
 
-# sbx gives a claude-sbx clone a remote "sandbox-<name>" whose uploadpack runs
+# sbx gives a claude-sbx or opencode-sbx clone a remote "sandbox-<name>" whose uploadpack runs
 # sbx. Accept exactly that command, for that sandbox and the sbx on PATH. The
 # value is read on its own: in `git config --list` output, one with a newline
 # in it would show only its innocent first line.

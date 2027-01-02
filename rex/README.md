@@ -1,10 +1,55 @@
-# Rex: is this terminal used from here or from another machine?
+# Rex
 
-`install.py` documents the server setup, and "Remote access" in the
-[main README](../README.md#remote-access-remoteaccess) the opt-in. This
-file is about telling a local Rex terminal from a remote one.
+[Rex](https://superlogical.com) personal server on Ubuntu Desktop: Superlogical's
+apt repository (snapshot suite, pinned so Ubuntu's unrelated Perl `rex` never
+wins), with `rex.socket` and `rex.service` as user units and lingering on. The
+macOS app is not set up yet. `install.py` documents the server setup.
 
-## Where the logic lives
+## Serving Rex on the tailnet (`remoteAccess.rex`)
+
+Opt-in per machine, since it lets other machines in:
+
+```json
+{
+  "remoteAccess": { "rex": true }
+}
+```
+
+This makes the topic serve Rex on the tailnet as well: a
+`rex.service` drop-in adds `--tailscale --tailscale-hostname
+<host>-rex`. Without it the server listens on its local socket only.
+The topic never restarts the server (that ends every session); it says
+when a restart is needed. In a Rex terminal `ssh/rc.sh` does not ask
+1Password for the AI key's passphrase (the dialog would open on the
+machine's screen); run `ssh-add-ai` and paste it, once per boot.
+
+This depends on the `tailscale/` topic, which installs Tailscale on every machine
+but leaves `tailscale up` to the user.
+
+## `zed` from another machine
+
+In a Rex terminal, `zed` is a shell function (`rex/rc.sh`, on
+every machine, no opt-in). When the Rex app that owns the terminal is
+on another machine, `zed PATH...` asks that app to open
+`zed://ssh/<this host>/<absolute path>`, so Zed starts in front of you
+and edits here over SSH; with no path it opens the current directory.
+When the app is on this machine the real `zed` runs. This needs the
+host to accept SSH from the other machine ([sshd](../sshd/README.md)), Remote
+Control turned on in that Rex app (Settings > General), and its "Links
+That Open Apps" setting not on "never". A Rex app too old to offer
+`client.url.open` gets the URL printed as a link to click. The same
+goes for a plain SSH session (`SSH_CONNECTION` set, outside Rex): `zed`
+prints the links, and clicking one in the terminal on the other machine
+opens Zed there. Only paths are passed on:
+options such as `--wait` are refused, so keep a terminal editor as
+`$EDITOR`. A client counts as remote when it is connected over anything
+but the server's unix socket (in practice: Tailscale).
+
+## Is this terminal used from here or from another machine?
+
+This is how the topic tells a local Rex terminal from a remote one.
+
+### Where the logic lives
 
 | File | Role |
 |------|------|
@@ -18,7 +63,7 @@ terminal, local or remote. `../ssh/rc.sh` is the exception: it runs at
 shell startup and treats every Rex terminal as remote, so it never
 prompts through 1Password there.
 
-## How it decides
+### How it decides
 
 1. `rex block inspect "$REX_BLOCK" --json` gives the block's `owner` and
    session.
@@ -35,7 +80,7 @@ another app can claim it (`session.own_block`), and it passes on when the
 owner disconnects. `rex api describe session.own_block` has the rules.
 So check at the moment of use; an answer from shell startup goes stale.
 
-## What has been checked
+### What has been checked
 
 With Rex 1.0.2 (app) and a 1.1.0 snapshot (server), on 2027-01-01:
 

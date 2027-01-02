@@ -14,7 +14,8 @@ after agent rules and saved approvals, including `git commit -n` and
 list of ways to disable hooks.
 The optional approval plugin and its provider/model configuration live in
 the private overlay. Keep CLI permission mode at `prompt`, and never use
-`--auto` to approve a classifier's fallback prompts.
+`--auto` to approve a classifier's fallback prompts. The exception is
+`opencode-sbx`, where a Docker Sandbox takes the place of the prompts.
 
 The separate `reviewer` subagent inherits the parent model and can only
 read, glob and grep. Its deny-by-default rules block edits, shells, network,

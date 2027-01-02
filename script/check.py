@@ -278,7 +278,8 @@ def validate_machine_data(data, source, *, require_git=False) -> list[str]:
         data,
         '$',
         {
-            'topics', 'git', 'ssh', 'claude', 'docker', 'providers', 'remoteAccess', 'power',
+            'topics', 'git', 'ssh', 'claude', 'opencode', 'docker', 'providers', 'remoteAccess',
+            'power',
         },
     )
     if require_git and 'git' not in data:
@@ -352,6 +353,11 @@ def validate_machine_data(data, source, *, require_git=False) -> list[str]:
             _machine_error(
                 errors, source, '$.claude.dockerByDefault', 'requires $.claude.docker to be true'
             )
+
+    if 'opencode' in data and object_at(data['opencode'], '$.opencode', {'sbx'}):
+        sbx = data['opencode'].get('sbx', False)
+        if type(sbx) is not bool:
+            _machine_error(errors, source, '$.opencode.sbx', 'must be a boolean')
 
     if 'docker' in data and object_at(
         data['docker'], '$.docker', {'vmMemoryGB', 'vmCPUs', 'kubernetes'}
