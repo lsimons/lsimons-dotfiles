@@ -1,4 +1,4 @@
-# System-wide tools in the claude-sbx image, matching claude-docker's pins.
+# System-wide tools in the sbx images, matching claude-docker's pins.
 [tools]
 "aws-cli" = "2.44.8"
 "glab" = "1.141.0"

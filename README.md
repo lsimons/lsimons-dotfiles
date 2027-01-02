@@ -166,6 +166,8 @@ The installation script (`./script/install.py`) will:
 | `claude/` | Claude Code CLI and configuration; `claude-litellm` to run it against the LiteLLM proxy (see [Claude Code through LiteLLM](#claude-code-through-litellm)); `ccusage` (mise npm tool) for the status line's monthly spend |
 | `claude-docker/` | [claude-docker](https://github.com/schubergphilis/claude-docker): checkout in `~/git/sbp/claude-docker`, a `claude-docker` wrapper on PATH, `~/.claude/settings.docker.json`, the `claude-code:local` image, and a personal `claude-code-lsimons:local` image on top of it with mise. **Opt-in per machine** via `claude.docker` |
 | `claude-sbx/` | `claude-sbx`: Claude Code in a local [Docker Sandbox](https://docs.docker.com/sandboxes/get-started/), with claude-docker's tools and your Claude config. **Opt-in per machine** via `claude.sbx`; see [claude-sbx](#claude-sbx) |
+| `opencode-sbx/` | `opencode-sbx`: the same for OpenCode, with GitHub Copilot and LiteLLM. **Opt-in per machine** via `opencode.sbx`; see [opencode-sbx](#opencode-sbx) |
+| `sbx/` | The Docker Sandboxes CLI (Homebrew cask, telemetry off), installed when either of those two is enabled, and the code and image they share. **macOS only** |
 | `colors/` | `pastel` color CLI + docs for theme/palette files across tools |
 | `codex/` | OpenAI Codex CLI: shared instructions and skills, sandboxed auto-review, LSD Warm Light/Dark themes, AI Git config, and a native footer with model/reasoning, directory, branch, remaining context and `ccusage` session/month cost estimates |
 | `copilot/` | GitHub Copilot CLI: agent instructions, skills, Copilot Fusion, autopilot and Assisted Permissions by default, no `Co-authored-by` trailer, the terminal's colours as theme, git-config-ai routing, sandbox paths preset (opt in with `/sandbox enable`; commits can't be signed inside it), Claude Code's deny and ask rules where Copilot can express them, a quieter screen (no tab bar or duplicated footer items), and a status line with context, session spend and `ccusage` monthly spend |
@@ -239,9 +241,11 @@ The settings file comes from the private overlay. It needs:
 
 ### claude-sbx
 
-`claude.sbx` runs the `claude-sbx/` topic (macOS). Install the CLI first
-(`brew trust docker/tap && brew install docker/tap/sbx && sbx login`); the
-image is built with your docker engine.
+`claude.sbx` runs the `claude-sbx/` topic (macOS). The `sbx/` topic installs the
+CLI and turns off its telemetry. Run `sbx login` once yourself, then `mise run
+install` again to build the image with your docker engine. An sbx daemon that was
+already running keeps sending telemetry until `sbx daemon restart`, which stops
+all sandboxes.
 
 ```bash
 claude-sbx                      # sandbox for this repo, created on first use
@@ -334,6 +338,42 @@ the sandbox with a placeholder, which sbx's proxy replaces with the token from
 `glab auth git-credential`. The wrapper also allows that sandbox to reach those
 hosts. SSH remotes don't work, as the sandbox has no SSH login key. This uses
 sbx's custom secrets, which Docker calls experimental.
+
+### opencode-sbx
+
+`opencode.sbx` runs the `opencode-sbx/` topic (macOS). It works like
+[claude-sbx](#claude-sbx): the same options, clone mode, commit signing, reminder
+of unpushed work and `claude.sbxSecrets`. The sandbox is a separate one, named
+`<repository>-opencode`, because sbx ties a sandbox to one agent.
+
+```bash
+opencode-sbx                    # sandbox for this repo, created on first use
+opencode-sbx -- --continue      # arguments for opencode
+opencode-sbx -- run "fix it"    # one prompt, without the full-screen interface
+opencode-sbx --build            # rebuild the image; then `sbx rm` old sandboxes
+opencode-sbx --sync             # list unpushed work, e.g. before `sbx rm`
+```
+
+Every start copies the OpenCode config installed on the host: `opencode.json`
+(with the private overlay merged in), `cli.json`, `AGENTS.md`, `skills/`,
+`themes/` and the context bar. OpenCode approves permission requests by itself,
+since the sbx sandbox takes the place of the prompts, so the approval plugin is
+left out. Deny rules and policies still apply. `opencode mini` has no such mode
+and still asks. The image pins OpenCode's version; keep it at the host's.
+
+Two kinds of model provider work, without a key in the sandbox:
+
+- **GitHub Copilot** uses the `github` secret, so its account needs Copilot
+  access. `"github": "gh"` works; personal access tokens do not work with
+  Copilot. Pick a model with `/models`, or `-- run -m github-copilot/<model>`.
+- **LiteLLM** uses `providers.litellm` (see
+  [Provider credentials](#provider-credentials-providers)) for every HTTPS provider
+  in `opencode.json` with `"apiKey": "{env:LITELLM_API_KEY}"`. OpenCode gets a
+  placeholder, which sbx's proxy replaces with the key in requests to that
+  provider's host. sbx reads the key with `op` and keeps it for 55 minutes.
+
+Sessions stay in the sandbox and are not copied to the host; `sbx rm` deletes
+them.
 
 ### Codex appearance and approvals
 
@@ -567,7 +607,8 @@ Every key is optional in `<hostname>.json`. `default.json` must set
 | `remoteAccess.sshd`, `.rex` | boolean | See [Remote access](#remote-access-remoteaccess) |
 | `remoteAccess.allowFrom` | string (CIDR) | See [Remote access](#remote-access-remoteaccess) |
 | `claude.docker`, `.dockerByDefault`, `.sbx`, `.removeDenyRules` | boolean | See [Claude Code](#claude-code-claude) |
-| `claude.sbxSecrets` | object | See [claude-sbx](#claude-sbx) |
+| `claude.sbxSecrets` | object | See [claude-sbx](#claude-sbx); also used by `opencode-sbx` |
+| `opencode.sbx` | boolean | See [opencode-sbx](#opencode-sbx) |
 | `power.sleep` | boolean | See [Power](#power-power) |
 
 A complete example, with placeholder values:
