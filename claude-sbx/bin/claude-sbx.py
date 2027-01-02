@@ -49,11 +49,13 @@ STRIP_PREFIXES = ("lsimons-", "labs-")
 # Copied from ~/.claude on every start, replacing what the sandbox has.
 CONFIG_ITEMS = ("agents", "commands", "skills", "themes", "statusline-command.sh")
 # Passed on claude's command line, which a repository's .claude/settings.json
-# and settings.local.json (shared with host sessions) can't override.
-SESSION_SETTINGS = {
-    "permissions": {"defaultMode": "bypassPermissions"},
-    "sandbox": {"enabled": False},
-}
+# and settings.local.json (shared with host sessions) can't override. The mode
+# is a flag, not a defaultMode setting: a resumed session's saved mode beats
+# that. The caller's own --permission-mode comes later and wins.
+SESSION_ARGS = (
+    "--permission-mode", "bypassPermissions",
+    "--settings", json.dumps({"sandbox": {"enabled": False}}),
+)  # fmt: skip
 # Where statusline-command.sh looks, on the host and in the sandbox.
 COST_CACHE = "/home/agent/.cache/claude/ccusage-monthly.json"
 COST_INTERVAL = 300
@@ -434,7 +436,7 @@ def run(argv):
     tty = ["-t"] if sys.stdin.isatty() and sys.stdout.isatty() else []
     env = [a for key in ("TERM", "COLORTERM") if key in os.environ for a in ("-e", key)]
     command = ["exec", "-i", *tty, *env, "-w", str(directory), name]
-    command += ["claude", "--settings", json.dumps(SESSION_SETTINGS), *claude_args]
+    command += ["claude", *SESSION_ARGS, *claude_args]
     stop = threading.Event()
     # In the background, as ccusage can take seconds; a daemon, so that it
     # never holds up the exit.

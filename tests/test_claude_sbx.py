@@ -228,11 +228,11 @@ class TranscriptTests(unittest.TestCase):
         self.assertIn("transcripts not copied", stderr.getvalue())
         # On the command line, where project settings can't override it.
         start = args.index("claude")
-        self.assertEqual(args[start + 1], "--settings")
-        settings = json.loads(args[start + 2])
-        self.assertEqual(settings["permissions"]["defaultMode"], "bypassPermissions")
-        self.assertIs(settings["sandbox"]["enabled"], False)
-        self.assertEqual(args[start + 3 :], ("--continue",))
+        # The mode is a flag: --continue restores the saved mode over a setting.
+        self.assertEqual(args[start + 1 : start + 3], ("--permission-mode", "bypassPermissions"))
+        self.assertEqual(args[start + 3], "--settings")
+        self.assertEqual(json.loads(args[start + 4]), {"sandbox": {"enabled": False}})
+        self.assertEqual(args[start + 5 :], ("--continue",))
 
 
 class MonthlyCostTests(unittest.TestCase):
