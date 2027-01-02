@@ -53,7 +53,7 @@ def build_template():
     if run_cmd(["docker", "info"], check=False, capture_output=True).returncode != 0:
         warn(f"docker is not running; build the template later with: {command}")
         return True
-    templates = run_cmd(["sbx", "template", "ls"], check=False, capture_output=True, text=True)
+    templates = run_cmd(["sbx", "template", "ls"], check=False, capture_output=True)
     if templates.returncode != 0:
         warn(f"sbx is not ready (`sbx login`?); build the template later with: {command}")
         return True

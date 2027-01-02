@@ -9,7 +9,10 @@
 #
 # Tools go in /usr/local/share/mise (mise's system directory), not under
 # /home/agent, so a project's mise.toml can still pick its own versions.
-FROM docker/sandbox-templates:claude-code@sha256:30ec2b1bb76e3993aff912c553a5c249ad95b595249a32fde7158eafb71bda25
+#
+# The -docker variant, as sbx uses by default: it runs a Docker daemon inside
+# the sandbox, which the plain claude-code image lacks.
+FROM docker/sandbox-templates:claude-code-docker@sha256:4a94d9144a70df744fd9247e0c365a14cfb97024afab8db7597c8ba3e0637642
 
 USER root
 

@@ -281,6 +281,11 @@ in the private overlay (a string, or `ref` plus `account`; `github` and
 Each start registers them for that sandbox with `sbx secret set --command
 "op read ..."`, so sbx reads the value on the host when it needs it.
 
+`"github": "gh"` uses the host's `gh` login (`gh auth token`) instead. The
+sandbox never sees the token, but can do on GitHub whatever that login's
+scopes allow, in every repository; a fine-grained token in 1Password is
+narrower.
+
 ### Codex appearance and approvals
 
 The model catalog lists only the current GPT-6 and Claude 5.5 proxy models,

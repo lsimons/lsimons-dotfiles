@@ -99,7 +99,7 @@ Deployment facts:
   user` also dropped project skills, and a better design is tracked in issue #30. Source: owner decision,
   2026-12-17.
 - N6 `claude-sbx` does not yet match claude-docker's host protections: the repository is mounted read-write
-  including `.git` (whatever sbx itself masks is untested), config copied into the sandbox follows symlinks
+  including `.git` (a sandbox can write `.git/hooks`, tested with sbx v0.57.0), config copied into the sandbox follows symlinks
   without limit (a sandbox that can write a symlink's target directory can have a host file copied in at
   the next start), and the GitHub token sbx's proxy injects is not limited to safe API calls. Reason:
   accepted for now, feature parity first. Source: owner decision, 2027-01-02.

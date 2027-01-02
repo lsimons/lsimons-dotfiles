@@ -114,20 +114,25 @@ def ensure_sandbox(name, workspaces):
 
 
 def set_secrets(name):
-    """Point this sandbox's sbx secrets at 1Password (claude.sbxSecrets).
+    """Point this sandbox's sbx secrets at their host source (claude.sbxSecrets).
 
-    sbx runs the `op read` on the host when its proxy needs the value, so no
+    sbx runs the command on the host when its proxy needs the value, so no
     token is on a command line, in this process or inside the sandbox.
     """
     secrets = get_machine_config()[0].get("claude", {}).get("sbxSecrets", {})
     if not secrets:
         return
-    op = shutil.which("op")
-    if not op:
-        raise Error("claude.sbxSecrets is set but the 1Password CLI (op) is not on PATH")
-    for service, reference in secrets.items():
+    for service, source in secrets.items():
+        if source == "gh":
+            command = "gh auth token --hostname github.com"
+        else:
+            command = op_read_command(source)
         # Absolute, because sbx runs the command from a temporary directory.
-        command = shlex.quote(op) + op_read_command(reference).removeprefix("op")
+        tool, _, arguments = command.partition(" ")
+        path = shutil.which(tool)
+        if not path:
+            raise Error(f"claude.sbxSecrets.{service} needs {tool}, which is not on PATH")
+        command = f"{shlex.quote(path)} {arguments}"
         sbx("secret", "set", service, "--sandbox", name, "--command", command, "--force")
 
 

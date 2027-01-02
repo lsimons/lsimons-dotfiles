@@ -88,6 +88,24 @@ class SecretTests(unittest.TestCase):
             "--command", "/bin/op read --account work op://V/i/f", "--force",
         )  # fmt: skip
 
+    def test_gh_uses_the_host_login(self):
+        config = {"claude": {"sbxSecrets": {"github": "gh"}}}
+        with mock.patch.object(
+            wrapper, "get_machine_config", return_value=(config, "host")
+        ), mock.patch.object(wrapper.shutil, "which", return_value="/bin/gh"), mock.patch.object(
+            wrapper, "sbx"
+        ) as sbx:
+            wrapper.set_secrets("x")
+        sbx.assert_called_once_with(
+            "secret", "set", "github", "--sandbox", "x",
+            "--command", "/bin/gh auth token --hostname github.com", "--force",
+        )  # fmt: skip
+        self.assertEqual(check.validate_machine_data(config, "m"), [])
+        self.assertIn(
+            "m:$.claude.sbxSecrets.openai: must be an op:// reference",
+            check.validate_machine_data({"claude": {"sbxSecrets": {"openai": "gh"}}}, "m"),
+        )
+
     def test_schema_rejects_a_literal_value(self):
         errors = check.validate_machine_data(
             {"claude": {"sbxSecrets": {"github": "ghp_literal"}}}, "m"
@@ -143,6 +161,15 @@ class InstallerTests(unittest.TestCase):
         ), mock.patch.object(installer, "link_file") as link:
             self.assertEqual(installer.main(), 0)
         link.assert_not_called()
+
+    def test_finds_a_loaded_template(self):
+        # Mocks below run_cmd, so a wrong argument to run_cmd itself fails here.
+        result = completed(stdout="docker.io/library/claude-sbx  local\n")
+        with mock.patch.object(installer, "command_exists", return_value=True), mock.patch(
+            "helpers.subprocess.run", return_value=result
+        ) as run:
+            self.assertTrue(installer.build_template())
+        self.assertEqual(run.call_args_list[-1].args[0], ["sbx", "template", "ls"])
 
     def test_schema_accepts_only_a_boolean(self):
         self.assertEqual(check.validate_machine_data({"claude": {"sbx": True}}, "m"), [])
