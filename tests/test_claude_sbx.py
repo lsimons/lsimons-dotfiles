@@ -337,7 +337,77 @@ class SecretTests(unittest.TestCase):
             check.validate_machine_data({"claude": {"sbxSecrets": {"openai": "gh"}}}, "m"),
         )
 
+    def gitlab(self):
+        """Set up a GitLab login; return the sbx and in_sandbox calls."""
+        config = {
+            "git": {"gitlabHosts": ["gitlab.example.internal"]},
+            "claude": {"sbxSecrets": {"gitlab": "glab"}},
+        }
+        self.assertEqual(check.validate_machine_data(config, "m"), [])
+        with mock.patch.object(
+            wrapper, "get_machine_config", return_value=(config, "host")
+        ), mock.patch.object(wrapper.shutil, "which", return_value=self.glab), mock.patch.object(
+            wrapper, "sbx"
+        ) as sbx, mock.patch.object(wrapper, "in_sandbox") as inside, mock.patch.object(
+            wrapper.sys, "stderr", new_callable=io.StringIO
+        ) as self.stderr:
+            wrapper.set_secrets("x")
+        return sbx.call_args_list, inside.call_args_list
+
+    def fake_glab(self, script):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.glab = f"{tmp.name}/glab"
+        Path(self.glab).write_text(f"#!/bin/sh\n{script}\n")
+        os.chmod(self.glab, 0o755)
+
+    def test_gitlab_uses_the_host_login_through_a_placeholder(self):
+        self.fake_glab(
+            "grep -qx host=gitlab.example.internal || exit 1; "
+            "for key in username password; do echo $key=host-$key; done"
+        )
+        calls, inside = self.gitlab()
+        allow, secret = [call.args for call in calls]
+        self.assertEqual(
+            allow, ("policy", "allow", "network", "--sandbox", "x", "gitlab.example.internal")
+        )
+        options = dict(zip(secret[2::2], secret[3::2], strict=True))
+        self.assertEqual(options["--sandbox"], "x")
+        self.assertEqual(options["--host"], "gitlab.example.internal")
+        # sbx runs the command in the host's shell and sends what it prints.
+        printed = subprocess.run(
+            options["--command"], shell=True, capture_output=True, text=True, check=True
+        )
+        self.assertEqual(printed.stdout, "host-password\n")
+        self.assertNotIn("host-password", str(calls) + str(inside))
+
+        placeholder = options["--placeholder"]
+        written, helpers = inside
+        login = json.loads(written.kwargs["stdin"])["hosts"]["gitlab.example.internal"]
+        self.assertEqual(login["token"], placeholder)
+        # Run the real git against the credential helper this configures.
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {**os.environ, "GIT_CONFIG_SYSTEM": f"{tmp}/config", "GIT_CONFIG_GLOBAL": "/dev/null"}
+            subprocess.run(["sh", "-c", helpers.args[1]], env=env, check=True)
+            filled = subprocess.run(
+                ["git", "credential", "fill"],
+                input="protocol=https\nhost=gitlab.example.internal\n\n",
+                cwd=tmp,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+        self.assertIn(f"password={placeholder}\n", filled.stdout)
+
+    def test_gitlab_host_without_a_login_is_skipped(self):
+        self.fake_glab("exit 1")
+        self.assertEqual(self.gitlab(), ([], []))
+        self.assertIn("no GitLab login for gitlab.example.internal", self.stderr.getvalue())
+
     def test_schema_rejects_a_literal_value(self):
+        errors = check.validate_machine_data({"claude": {"sbxSecrets": {"gitlab": "glpat-x"}}}, "m")
+        self.assertIn('m:$.claude.sbxSecrets.gitlab: must be "glab"', errors)
         errors = check.validate_machine_data(
             {"claude": {"sbxSecrets": {"github": "ghp_literal"}}}, "m"
         )

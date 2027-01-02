@@ -235,7 +235,10 @@ def _machine_error(errors, source, path, message):
 
 
 def _check_sbx_secrets(errors, source, secrets):
-    """claude.sbxSecrets: service name to op:// reference (or github: "gh"), never a value."""
+    """claude.sbxSecrets: service name to op:// reference, never a value.
+
+    github: "gh" and gitlab: "glab" use the host's own login instead.
+    """
     path = '$.claude.sbxSecrets'
     if not isinstance(secrets, dict):
         _machine_error(errors, source, path, 'must be an object')
@@ -244,7 +247,10 @@ def _check_sbx_secrets(errors, source, secrets):
         ref = value.get('ref') if isinstance(value, dict) else value
         extra = set(value) - {'ref', 'account'} if isinstance(value, dict) else set()
         account = value.get('account', '') if isinstance(value, dict) else ''
-        if service not in ('github', 'openai'):
+        if service == 'gitlab':
+            if value != 'glab':
+                _machine_error(errors, source, f'{path}.{service}', 'must be "glab"')
+        elif service not in ('github', 'openai'):
             _machine_error(errors, source, f'{path}.{service}', 'unknown key')
         elif service == 'github' and value == 'gh':
             continue

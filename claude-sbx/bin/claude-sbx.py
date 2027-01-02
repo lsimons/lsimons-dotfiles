@@ -50,6 +50,7 @@ MARKER = "/usr/local/share/claude-sbx"
 SANDBOX_CLAUDE_DIR = "/home/agent/.claude"
 # Where sbx mounts the host repository, in clone mode only.
 CLONE_SOURCE = "/run/sandbox/source"
+GLAB_CONFIG = "/home/agent/.config/glab-cli/config.yml"
 ALLOWED_SIGNERS = "/etc/claude-sbx-allowed-signers"
 STRIP_PREFIXES = ("lsimons-", "labs-")
 # Copied from ~/.claude on every start, replacing what the sandbox has.
@@ -170,6 +171,9 @@ def set_secrets(name):
     if not secrets:
         return
     for service, source in secrets.items():
+        if service == "gitlab":
+            set_gitlab_login(name)
+            continue
         if source == "gh":
             command = "gh auth token --hostname github.com"
         else:
@@ -181,6 +185,68 @@ def set_secrets(name):
             raise Error(f"claude.sbxSecrets.{service} needs {tool}, which is not on PATH")
         command = f"{shlex.quote(path)} {arguments}"
         sbx("secret", "set", service, "--sandbox", name, "--command", command, "--force")
+
+
+def set_gitlab_login(name):
+    """Let the sandbox use the host's glab login for each of git.gitlabHosts.
+
+    Inside, glab and git get a placeholder for a token. sbx's proxy replaces
+    it, in requests to that host only, with what glab on the host prints.
+    """
+    glab = shutil.which("glab")
+    if not glab:
+        raise Error("claude.sbxSecrets.gitlab needs glab, which is not on PATH")
+    placeholders = {}
+    for host in get_machine_config()[0].get("git", {}).get("gitlabHosts", []):
+        request = f"protocol=https\nhost={host}\n\n"
+        # Away from the repository: glab reads a config file from its .git.
+        login = subprocess.run(
+            [glab, "auth", "git-credential", "get"],
+            input=request.encode(),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            cwd="/",
+            check=False,
+        )
+        if login.returncode != 0:
+            print(
+                f"claude-sbx: no GitLab login for {host}: glab on this machine has none that works "
+                f"(glab auth login --hostname {host})",
+                file=sys.stderr,
+            )
+            continue
+        placeholder = "sbx-glab-" + re.sub(r"[^A-Za-z0-9]", "-", host)
+        # git-credential, as it also renews an expired OAuth token.
+        command = (
+            f"printf %s {shlex.quote(request)} | {shlex.quote(glab)} auth git-credential get"
+            " | sed -n 's/^password=//p'"
+        )
+        sbx("policy", "allow", "network", "--sandbox", name, host, capture_output=True)
+        sbx(
+            "secret", "set-custom", "--sandbox", name, "--host", host,
+            "--placeholder", placeholder, "--header", "Authorization", "--command", command,
+            capture_output=True,
+        )  # fmt: skip
+        placeholders[host] = placeholder
+    if not placeholders:
+        return
+    # As an OAuth login glab sends the token as a Bearer one, which GitLab
+    # takes for OAuth and personal access tokens alike. JSON is valid YAML.
+    config = {
+        "host": next(iter(placeholders)),
+        "hosts": {
+            host: {"token": placeholder, "is_oauth2": "true", "git_protocol": "https"}
+            for host, placeholder in placeholders.items()
+        },
+    }
+    script = f"umask 077 && mkdir -p {os.path.dirname(GLAB_CONFIG)} && cat > {GLAB_CONFIG}"
+    in_sandbox(name, script, stdin=json.dumps(config).encode())
+    helpers = [
+        f"git config --system {shlex.quote(f'credential.https://{host}.helper')} "
+        + shlex.quote(f"!f() {{ echo username=oauth2; echo password={placeholder}; }}; f")
+        for host, placeholder in placeholders.items()
+    ]
+    in_sandbox(name, " && ".join(helpers), user="root")
 
 
 def config_tar(claude_dir):

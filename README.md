@@ -302,8 +302,8 @@ sessions don't resume them, and the sandbox's `memory/` is not copied. If the
 terminal was closed first, the next exit or `--sync` catches up. `sbx rm`
 deletes the sandbox's own copy.
 
-Not there yet compared with claude-docker: `glab` and cloud logins, and the
-filtering of GitHub API calls.
+Not there yet compared with claude-docker: cloud logins, and the filtering of
+GitHub API calls.
 
 Tokens come from 1Password. Name `op://` references in the machine's profile
 in the private overlay (a string, or `ref` plus `account`; `github` and
@@ -327,6 +327,13 @@ Each start registers them for that sandbox with `sbx secret set --command
 sandbox never sees the token, but can do on GitHub whatever that login's
 scopes allow, in every repository; a fine-grained token in 1Password is
 narrower.
+
+`"gitlab": "glab"` does the same with the host's `glab` login, for every host
+in `git.gitlabHosts` that has one. Both `glab` and Git over HTTPS then work in
+the sandbox with a placeholder, which sbx's proxy replaces with the token from
+`glab auth git-credential`. The wrapper also allows that sandbox to reach those
+hosts. SSH remotes don't work, as the sandbox has no SSH login key. This uses
+sbx's custom secrets, which Docker calls experimental.
 
 ### Codex appearance and approvals
 
