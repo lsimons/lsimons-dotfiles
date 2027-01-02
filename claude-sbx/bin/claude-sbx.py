@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """claude-sbx: run Claude Code in a local Docker Sandbox (sbx) for this repo.
 
-    claude-sbx [--yolo] [DIR [EXTRA_DIR[:ro] ...]] [-- claude args]
+    claude-sbx [DIR [EXTRA_DIR[:ro] ...]] [-- claude args]
     claude-sbx --build
     claude-sbx --sync [DIR]
 
@@ -10,6 +10,9 @@ first use from the claude-sbx:local template; later runs reuse it. The repo
 is mounted read-write at its host path ("direct mode"). Each start copies
 your Claude config and git identity into the sandbox, as claude-docker does.
 When Claude exits, its transcripts are copied to the host; --sync does only that.
+
+Claude skips permission prompts and its own Bash sandbox: the sbx sandbox
+replaces both. Deny and ask rules still apply.
 
 Local sandboxes only: nothing here ever passes sbx's --cloud.
 
@@ -28,6 +31,8 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
+from datetime import datetime
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -43,6 +48,15 @@ SANDBOX_CLAUDE_DIR = "/home/agent/.claude"
 STRIP_PREFIXES = ("lsimons-", "labs-")
 # Copied from ~/.claude on every start, replacing what the sandbox has.
 CONFIG_ITEMS = ("agents", "commands", "skills", "themes", "statusline-command.sh")
+# Passed on claude's command line, which a repository's .claude/settings.json
+# and settings.local.json (shared with host sessions) can't override.
+SESSION_SETTINGS = {
+    "permissions": {"defaultMode": "bypassPermissions"},
+    "sandbox": {"enabled": False},
+}
+# Where statusline-command.sh looks, on the host and in the sandbox.
+COST_CACHE = "/home/agent/.cache/claude/ccusage-monthly.json"
+COST_INTERVAL = 300
 # What a transcript path may hold. ASCII only, so that no name can become
 # another one on a filesystem that ignores case or normalises Unicode.
 TRANSCRIPT_PART = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*")
@@ -185,11 +199,30 @@ def host_settings():
     return module.docker_settings(base, get_machine_config()[0])
 
 
+def guard_hook(hook):
+    """Make a hook do nothing when its program is missing.
+
+    sbx v0.57.0 configures /usr/local/bin/sbx-claude-hook without always
+    installing it, and then every prompt reports a failed hook.
+    """
+    command = hook.get("command", "")
+    program = command.partition(" ")[0]
+    if not program.startswith("/"):
+        return hook
+    return {**hook, "command": f"if [ -x {program} ]; then {command}; fi"}
+
+
 def merge_settings(sandbox, ours):
     """Ours wins, but sbx's own hooks, env and other keys (auth helper) stay."""
     merged = {**sandbox, **ours}
     merged["env"] = {**sandbox.get("env", {}), **ours.get("env", {})}
-    hooks = {**sandbox.get("hooks", {})}
+    hooks = {
+        event: [
+            {**entry, "hooks": [guard_hook(hook) for hook in entry.get("hooks", [])]}
+            for entry in entries
+        ]
+        for event, entries in sandbox.get("hooks", {}).items()
+    }
     for event, entries in ours.get("hooks", {}).items():
         hooks[event] = hooks.get(event, []) + entries
     merged["hooks"] = hooks
@@ -238,6 +271,43 @@ def sync_git_identity(name):
         value = result.stdout.strip()
         if value:
             sbx("exec", "-u", "root", name, "git", "config", "--system", key, value)
+
+
+def monthly_cost():
+    """This month's spend from the host's ccusage, in its JSON shape, or None.
+
+    It counts sandbox sessions too, once sync_transcripts has copied them.
+    Only the total goes into the sandbox, not the usage history.
+    """
+    result = subprocess.run(
+        ["ccusage", "claude", "monthly", "--json"],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        env={**os.environ, "CCUSAGE_TELEMETRY_DISABLED": "1"},
+        check=True,
+    )
+    month = datetime.now().astimezone().strftime("%Y-%m")
+    for row in json.loads(result.stdout).get("monthly", []):
+        if row.get("period", row.get("month")) == month:
+            return {"monthly": [{"period": month, "totalCost": row["totalCost"]}]}
+    return None
+
+
+def share_monthly_cost(name, stop):
+    """Keep the status line's monthly figure current until stop is set.
+
+    Runs beside Claude's full-screen interface, so it can't print: on a
+    failure the figure is missing or stays as it was.
+    """
+    while not stop.is_set():
+        try:
+            cost = monthly_cost()
+            if cost and not stop.is_set():
+                script = f"mkdir -p {os.path.dirname(COST_CACHE)} && cat > {COST_CACHE}"
+                in_sandbox(name, script, stdin=json.dumps(cost).encode())
+        except (OSError, subprocess.CalledProcessError, ValueError, KeyError):
+            pass
+        stop.wait(COST_INTERVAL)
 
 
 def transcript_target(name, member):
@@ -318,18 +388,14 @@ def parse_args(argv):
         argv, claude_args = argv[:split], argv[split + 1 :]
     parser = argparse.ArgumentParser(
         prog="claude-sbx",
-        usage="claude-sbx [--yolo] [DIR [EXTRA_DIR[:ro] ...]] [-- claude args]",
+        usage="claude-sbx [DIR [EXTRA_DIR[:ro] ...]] [-- claude args]",
         description="Run Claude Code in a local Docker Sandbox for this repository.",
         allow_abbrev=False,
     )
     parser.add_argument("dirs", nargs="*", help="workspace (default: .), then extra ones")
-    parser.add_argument("--yolo", action="store_true", help="skip all permission prompts")
     parser.add_argument("--build", action="store_true", help="(re)build the template and exit")
     parser.add_argument("--sync", action="store_true", help="only copy transcripts to the host")
-    args = parser.parse_args(argv)
-    if args.yolo:
-        claude_args.insert(0, "--dangerously-skip-permissions")
-    return args, claude_args
+    return parser.parse_args(argv), claude_args
 
 
 def run(argv):
@@ -367,8 +433,14 @@ def run(argv):
 
     tty = ["-t"] if sys.stdin.isatty() and sys.stdout.isatty() else []
     env = [a for key in ("TERM", "COLORTERM") if key in os.environ for a in ("-e", key)]
-    command = ["exec", "-i", *tty, *env, "-w", str(directory), name, "claude", *claude_args]
+    command = ["exec", "-i", *tty, *env, "-w", str(directory), name]
+    command += ["claude", "--settings", json.dumps(SESSION_SETTINGS), *claude_args]
+    stop = threading.Event()
+    # In the background, as ccusage can take seconds; a daemon, so that it
+    # never holds up the exit.
+    threading.Thread(target=share_monthly_cost, args=(name, stop), daemon=True).start()
     returncode = sbx(*command, check=False).returncode
+    stop.set()
     try:
         sync_transcripts(name, claude_dir)
     except (Error, OSError, tarfile.TarError) as e:

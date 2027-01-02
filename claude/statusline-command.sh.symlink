@@ -56,13 +56,14 @@ fi
 # Monthly $ spend via ccusage (cached; refreshed in background every 5 min).
 # ccusage sends usage pings unless told not to; keep it quiet.
 export CCUSAGE_TELEMETRY_DISABLED=1
+# Per-user cache, not a shared /tmp where another user could pre-create
+# the file (pinning the figure) or read the owner's usage.
+# A claude-sbx sandbox has no ccusage: the host writes this file there.
 cost_str=""
+cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/claude"
+cache_file="$cache_dir/ccusage-monthly.json"
 if command -v ccusage >/dev/null 2>&1; then
-  # Per-user cache, not a shared /tmp where another user could pre-create
-  # the file (pinning the figure) or read the owner's usage.
-  cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/claude"
   mkdir -p "$cache_dir" 2>/dev/null
-  cache_file="$cache_dir/ccusage-monthly.json"
   now=$(date +%s)
   # GNU stat (-c %Y) first, BSD/macOS stat (-f %m) second. Not the other way
   # round: GNU `stat -f` means --file-system and prints junk to stdout.
@@ -77,21 +78,21 @@ if command -v ccusage >/dev/null 2>&1; then
     ) >/dev/null 2>&1 &
     disown 2>/dev/null
   fi
-  if [ -s "$cache_file" ]; then
-    current_month=$(date +%Y-%m)
-    # ccusage 20 renamed each row's .month to .period; accept both.
-    monthly_cost=$(jq -r --arg m "$current_month" \
-      '.monthly[]? | select((.period // .month) == $m) | .totalCost // empty' \
-      "$cache_file" 2>/dev/null | head -1)
-    if [ -n "$monthly_cost" ] && [ "$monthly_cost" != "null" ]; then
-      cost_int=$(printf '%.0f' "$monthly_cost" 2>/dev/null || echo 0)
-      if   [ "$cost_int" -ge 3000 ]; then cost_color="$RED"
-      elif [ "$cost_int" -ge 2500 ];  then cost_color="$YELLOW"
-      else                                cost_color="$GREEN"
-      fi
-      cost_fmt=$(printf '%.0f' "$monthly_cost" 2>/dev/null)
-      cost_str=" ${cost_color}\$${cost_fmt}${RESET}${DIM}/mo${RESET}"
+fi
+if [ -s "$cache_file" ]; then
+  current_month=$(date +%Y-%m)
+  # ccusage 20 renamed each row's .month to .period; accept both.
+  monthly_cost=$(jq -r --arg m "$current_month" \
+    '.monthly[]? | select((.period // .month) == $m) | .totalCost // empty' \
+    "$cache_file" 2>/dev/null | head -1)
+  if [ -n "$monthly_cost" ] && [ "$monthly_cost" != "null" ]; then
+    cost_int=$(printf '%.0f' "$monthly_cost" 2>/dev/null || echo 0)
+    if   [ "$cost_int" -ge 3000 ]; then cost_color="$RED"
+    elif [ "$cost_int" -ge 2500 ];  then cost_color="$YELLOW"
+    else                                cost_color="$GREEN"
     fi
+    cost_fmt=$(printf '%.0f' "$monthly_cost" 2>/dev/null)
+    cost_str=" ${cost_color}\$${cost_fmt}${RESET}${DIM}/mo${RESET}"
   fi
 fi
 

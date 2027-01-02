@@ -247,7 +247,7 @@ image is built with your docker engine.
 claude-sbx                      # sandbox for this repo, created on first use
 claude-sbx ~/repo ~/docs:ro     # extra directories, fixed at creation
 claude-sbx -- --continue        # arguments for claude
-claude-sbx --yolo               # no permission prompts
+claude-sbx -- --permission-mode auto  # auto mode instead of no prompts
 claude-sbx --build              # rebuild the image; then `sbx rm` old sandboxes
 claude-sbx --sync               # copy transcripts to the host, e.g. before `sbx rm`
 ```
@@ -259,6 +259,14 @@ status line, your git name and email, and claude-docker's variant of
 `claude/settings.json.base` into the sandbox. Commits are unsigned; `git
 sign` on the host re-signs them. Only local sandboxes are used, never sbx's
 cloud mode.
+
+Claude runs without permission prompts and without its own Bash sandbox,
+also where a repository's `.claude/settings.local.json` turns that on: the
+sbx sandbox takes their place. The deny and ask rules still apply.
+
+The status line's monthly cost comes from the host's `ccusage`, which the
+wrapper runs at the start and every five minutes; only the total goes into
+the sandbox. It includes sandbox sessions once their transcripts are copied.
 
 When Claude exits, the sandbox's session transcripts are copied to
 `~/.claude/projects/-sandboxes-<sandbox>-<project>/`, one way and without

@@ -101,7 +101,9 @@ Deployment facts:
 - N6 `claude-sbx` does not yet match claude-docker's host protections: the repository is mounted read-write
   including `.git` (a sandbox can write `.git/hooks`, tested with sbx v0.57.0), config copied into the sandbox follows symlinks
   without limit (a sandbox that can write a symlink's target directory can have a host file copied in at
-  the next start), and the GitHub token sbx's proxy injects is not limited to safe API calls. Reason:
+  the next start), and the GitHub token sbx's proxy injects is not limited to safe API calls.
+  Claude also skips permission prompts and its own Bash sandbox there, so only the sbx sandbox and the
+  deny and ask rules limit a session. Reason:
   accepted for now, feature parity first. Source: owner decision, 2027-01-02.
 
 ## Validation

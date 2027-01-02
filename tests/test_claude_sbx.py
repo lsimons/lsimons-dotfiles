@@ -8,12 +8,15 @@ host's own Claude projects, and ever reaching Docker's cloud.
 
 import importlib.util
 import io
+import json
 import os
 import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
@@ -133,16 +136,20 @@ class ConfigTests(unittest.TestCase):
             self.assertFalse(any(m.issym() for m in tar.getmembers()))
 
     def test_merge_keeps_sbx_auth_and_hooks(self):
+        sbx_hook = {"matcher": "m", "hooks": [{"command": "/no/such/hook claude", "timeout": 1}]}
         sandbox = {
             "apiKeyHelper": "echo proxy-managed",
             "permissions": {"defaultMode": "bypassPermissions"},
-            "hooks": {"Stop": ["sbx"], "SessionStart": ["sbx"]},
+            "hooks": {"Stop": [sbx_hook], "SessionStart": [sbx_hook]},
         }
         ours = {"permissions": {"defaultMode": "auto"}, "hooks": {"SessionStart": ["ours"]}}
         merged = wrapper.merge_settings(sandbox, ours)
         self.assertEqual(merged["apiKeyHelper"], "echo proxy-managed")
         self.assertEqual(merged["permissions"], {"defaultMode": "auto"})
-        self.assertEqual(merged["hooks"], {"Stop": ["sbx"], "SessionStart": ["sbx", "ours"]})
+        command = "if [ -x /no/such/hook ]; then /no/such/hook claude; fi"
+        guarded = {"matcher": "m", "hooks": [{"command": command, "timeout": 1}]}
+        self.assertEqual(merged["hooks"], {"Stop": [guarded], "SessionStart": [guarded, "ours"]})
+        self.assertEqual(subprocess.run(["sh", "-c", command], check=False).returncode, 0)
 
 
 class TranscriptTests(unittest.TestCase):
@@ -212,18 +219,72 @@ class TranscriptTests(unittest.TestCase):
             set_secrets=mock.DEFAULT,
             sync_config=mock.DEFAULT,
             sync_git_identity=mock.DEFAULT,
+            share_monthly_cost=mock.DEFAULT,
             sbx=mock.Mock(return_value=completed(3)),
             sync_transcripts=mock.Mock(side_effect=tarfile.ReadError("empty file")),
         ), mock.patch("sys.stderr", new_callable=io.StringIO) as stderr:
-            self.assertEqual(wrapper.run([str(self.sandbox)]), 3)
+            self.assertEqual(wrapper.run([str(self.sandbox), "--", "--continue"]), 3)
+            args = wrapper.sbx.call_args.args
         self.assertIn("transcripts not copied", stderr.getvalue())
+        # On the command line, where project settings can't override it.
+        start = args.index("claude")
+        self.assertEqual(args[start + 1], "--settings")
+        settings = json.loads(args[start + 2])
+        self.assertEqual(settings["permissions"]["defaultMode"], "bypassPermissions")
+        self.assertIs(settings["sandbox"]["enabled"], False)
+        self.assertEqual(args[start + 3 :], ("--continue",))
+
+
+class MonthlyCostTests(unittest.TestCase):
+    MONTH = datetime.now().astimezone().strftime("%Y-%m")
+
+    def test_shares_only_this_months_total(self):
+        rows = [
+            {"period": "2001-01", "totalCost": 9},
+            {"period": self.MONTH, "totalCost": 1234.5, "modelBreakdowns": ["private"]},
+        ]
+        result = completed(stdout=json.dumps({"monthly": rows}))
+        with mock.patch.object(wrapper.subprocess, "run", return_value=result):
+            cost = wrapper.monthly_cost()
+        self.assertEqual(cost, {"monthly": [{"period": self.MONTH, "totalCost": 1234.5}]})
+
+    def test_missing_ccusage_is_not_an_error(self):
+        stop = mock.Mock(spec=threading.Event)
+        stop.is_set.side_effect = [False, True]
+        with mock.patch.object(
+            wrapper, "monthly_cost", side_effect=FileNotFoundError
+        ), mock.patch.object(wrapper, "in_sandbox") as in_sandbox:
+            wrapper.share_monthly_cost("x", stop)
+        in_sandbox.assert_not_called()
+
+    def test_status_line_shows_the_figure_without_ccusage(self):
+        script = REPO_ROOT / "claude" / "statusline-command.sh.symlink"
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp) / "claude" / "ccusage-monthly.json"
+            cache.parent.mkdir()
+            cost = {"monthly": [{"period": self.MONTH, "totalCost": 1234.5}]}
+            cache.write_text(json.dumps(cost))
+            # Keep the real PATH for jq, minus any directory with a ccusage.
+            dirs = os.environ["PATH"].split(os.pathsep)
+            path = os.pathsep.join(d for d in dirs if not (Path(d) / "ccusage").exists())
+            if not wrapper.shutil.which("jq", path=path):
+                self.skipTest("no jq apart from ccusage")
+            result = subprocess.run(
+                ["bash", str(script)],
+                input="{}",
+                env={**os.environ, "PATH": path, "XDG_CACHE_HOME": tmp},
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+        self.assertRegex(result.stdout, r"\$123[45]")
 
 
 class ArgsTests(unittest.TestCase):
     def test_passes_claude_args_through(self):
-        args, claude_args = wrapper.parse_args(["--yolo", "dir", "--", "--continue"])
+        args, claude_args = wrapper.parse_args(["dir", "--", "--continue"])
         self.assertEqual(args.dirs, ["dir"])
-        self.assertEqual(claude_args, ["--dangerously-skip-permissions", "--continue"])
+        self.assertEqual(claude_args, ["--continue"])
 
     def test_rejects_cloud(self):
         with mock.patch("sys.stderr"), self.assertRaises(SystemExit):
